@@ -11,10 +11,20 @@ use crate::state::Core;
 
 /// Hands an online player what waits for it. Runs on the player's owner.
 pub fn welcome(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
-    deliver::deliver(core, ctx, player, true)?;
-    keys::apply_waiting(core, ctx, player)?;
-    wallet::remember(core, ctx, player)?;
+    // One part that fails does not keep the others from the player.
+    if let Err(e) = deliver::deliver(core, ctx, player, true) {
+        soulshale_plugin::warn!("could not hand out a waiting prize: {e}");
+    }
+    catch_up(core, ctx, player)?;
     holograms::show(core, player)
+}
+
+/// Applies the keys that waited and copies the player's numbers for the placeholders.
+pub fn catch_up(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
+    if let Err(e) = keys::apply_waiting(core, ctx, player) {
+        soulshale_plugin::warn!("could not apply waiting keys: {e}");
+    }
+    wallet::remember(core, ctx, player)
 }
 
 /// Registers the handlers.

@@ -12,6 +12,7 @@ use crate::config::Settings;
 use crate::lang::Lang;
 use crate::logic::ledger::Ledger;
 use crate::logic::random::Rng;
+use crate::logic::seal::{self, Seals};
 use crate::logic::spec::CrateDef;
 use crate::logic::spot::{self, Spot, Wins};
 use crate::menus::Session;
@@ -65,6 +66,8 @@ pub struct Data {
     pub wins: Wins,
     /// Keys waiting for offline players.
     pub ledger: Ledger,
+    /// The secret of each crate's key items.
+    pub seals: Seals,
     /// Ledger numbers applied since the server started.
     pub applied: HashSet<i64>,
 }
@@ -88,12 +91,16 @@ pub struct Core {
     pub holograms: Mutex<Vec<Arc<FakeEntity>>>,
     /// When each player last did something that has a pause.
     recent: Mutex<HashMap<(u128, &'static str), Instant>>,
+    /// Players with a crafting table open.
+    pub tables: Mutex<HashSet<u128>>,
     /// Open menus by player.
     pub sessions: Mutex<HashMap<u128, Session>>,
     /// Placeholder values by player.
     pub stats: Mutex<HashMap<u128, Stats>>,
     rng: Mutex<Rng>,
     serial: AtomicU64,
+    /// Tells the menu tokens of this run from those of earlier ones.
+    nonce: String,
 }
 
 /// Locks, also after a handler failed while holding it: the data stays usable.
@@ -116,16 +123,20 @@ impl Core {
         let wins = spot::read_wins(&storage.load(DataFile::Wins)?);
         let (ledger, broken) = Ledger::read(&storage.load(DataFile::Waiting)?);
         problems.extend(broken);
+        let (seals, broken) = seal::read(&storage.load(DataFile::Seals)?);
+        problems.extend(broken);
         Ok(Core {
             storage,
             catalog: Mutex::new(Arc::new(catalog)),
-            data: Mutex::new(Data { spots, wins, ledger, applied: HashSet::new() }),
+            data: Mutex::new(Data { spots, wins, ledger, seals, applied: HashSet::new() }),
             holograms: Mutex::default(),
             recent: Mutex::default(),
+            tables: Mutex::default(),
             sessions: Mutex::default(),
             stats: Mutex::default(),
             rng: Mutex::new(Rng::fresh()),
             serial: AtomicU64::new(1),
+            nonce: seal::fresh(),
         })
     }
 
@@ -143,6 +154,7 @@ impl Core {
     /// Drops what is remembered about a player who left.
     pub fn forget(&self, player: Uuid) {
         lock(&self.sessions).remove(&id(player));
+        lock(&self.tables).remove(&id(player));
         lock(&self.stats).remove(&id(player));
         lock(&self.recent).retain(|(who, _), _| *who != id(player));
     }
@@ -173,6 +185,23 @@ impl Core {
         self.serial.fetch_add(1, Ordering::Relaxed)
     }
 
+    /// The mark of one menu session.
+    #[must_use]
+    pub fn token(&self, serial: u64) -> String {
+        format!("{}:{serial}", self.nonce)
+    }
+
+    /// The secret the key items of a crate carry; made and saved at its first use.
+    #[must_use]
+    pub fn seal(&self, crate_id: &str) -> String {
+        if let Some(secret) = self.data().seals.get(crate_id) {
+            return secret.clone();
+        }
+        let secret = self.data().seals.entry(crate_id.to_owned()).or_insert_with(seal::fresh).clone();
+        self.save(DataFile::Seals);
+        secret
+    }
+
     /// Saves a data file from the current data.
     pub fn save(&self, file: DataFile) {
         let data = self.data();
@@ -180,6 +209,7 @@ impl Core {
             DataFile::Locations => spot::write_spots(&data.spots),
             DataFile::Wins => spot::write_wins(&data.wins),
             DataFile::Waiting => data.ledger.write(),
+            DataFile::Seals => seal::write(&data.seals),
         };
         // Queued while the data is locked, so that an older content never overtakes a newer.
         self.storage.save(file, text);

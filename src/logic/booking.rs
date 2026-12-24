@@ -32,11 +32,34 @@ pub fn takeable(balance: i64, wanted: u32) -> u32 {
     u32::try_from(balance.clamp(0, i64::from(wanted))).unwrap_or(0)
 }
 
-/// How often a prize can still be won: the tighter of its two limits. A limit of 0 is none.
+/// Whose limit counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// The player's own.
+    Player,
+    /// The one everybody shares.
+    Server,
+}
+
+/// The tighter of a prize's two limits and how often it can still be won by it. A limit of 0
+/// is none; on a tie the player's own counts.
+#[must_use]
+pub fn binding(
+    limit_player: u32,
+    player_won: u32,
+    limit_server: u32,
+    server_won: u32,
+) -> Option<(Scope, u32)> {
+    let of = |scope, limit: u32, won: u32| (limit > 0).then(|| (scope, limit.saturating_sub(won)));
+    let own = of(Scope::Player, limit_player, player_won);
+    let shared = of(Scope::Server, limit_server, server_won);
+    [own, shared].into_iter().flatten().min_by_key(|(_, left)| *left)
+}
+
+/// How often a prize can still be won.
 #[must_use]
 pub fn left(limit_player: u32, player_won: u32, limit_server: u32, server_won: u32) -> Option<u32> {
-    let of = |limit: u32, won: u32| (limit > 0).then(|| limit.saturating_sub(won));
-    [of(limit_player, player_won), of(limit_server, server_won)].into_iter().flatten().min()
+    binding(limit_player, player_won, limit_server, server_won).map(|(_, left)| left)
 }
 
 /// Fills `%player%` (the UUID: a name could be a selector) and `{random:low-high}` into a
@@ -103,6 +126,9 @@ mod tests {
         assert_eq!(left(1, 2, 0, 0), Some(0));
         assert_eq!(left(3, 0, 10, 9), Some(1));
         assert_eq!(left(2, 1, 10, 0), Some(1));
+        assert_eq!(binding(5, 0, 10, 9), Some((Scope::Server, 1)));
+        assert_eq!(binding(2, 1, 10, 0), Some((Scope::Player, 1)));
+        assert_eq!(binding(1, 0, 1, 0), Some((Scope::Player, 1)));
     }
 
     #[test]

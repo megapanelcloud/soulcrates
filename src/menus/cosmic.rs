@@ -76,7 +76,7 @@ fn confirm(viewer: Uuid, catalog: &Catalog, def: &CrateDef, picked: usize) -> Re
 /// Opens the picking menu for a player who has the keys.
 pub fn pick(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<()> {
     let catalog = core.catalog();
-    let (_, have) = open::keys_for(ctx, player, def, via)?;
+    let (_, have) = open::keys_for(core, ctx, player, def, via)?;
     if have < def.keys_per_open {
         return open::lacking(&catalog, ctx, player, def, def.keys_per_open, have);
     }
@@ -131,7 +131,7 @@ pub fn click(
     if let Some(at) = now.picked.iter().position(|s| *s == press.slot) {
         now.picked.remove(at);
         sound(0.8);
-        super::set(ctx, player, press.slot, &mystery(player, &catalog)?)?;
+        super::set(core, ctx, player, serial, press.slot, &mystery(player, &catalog)?)?;
     } else if now.picked.len() < picks(&def) as usize {
         now.picked.push(press.slot);
         sound(1.4);
@@ -139,9 +139,10 @@ pub fn click(
         return Ok(());
     }
     for (number, slot) in (1..).zip(&now.picked) {
-        super::set(ctx, player, *slot, &chosen(player, &catalog, number)?)?;
+        super::set(core, ctx, player, serial, *slot, &chosen(player, &catalog, number)?)?;
     }
-    super::set(ctx, player, CONFIRM, &confirm(player, &catalog, &def, now.picked.len())?)?;
+    let button = confirm(player, &catalog, &def, now.picked.len())?;
+    super::set(core, ctx, player, serial, CONFIRM, &button)?;
     super::update(core, player, serial, Kind::Picking(now));
     Ok(())
 }

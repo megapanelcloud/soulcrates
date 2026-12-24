@@ -8,6 +8,7 @@ use soulshale_plugin::{Invocation, Player, scheduler};
 use super::player::found;
 use super::{Node, Replier, crate_arg, literal, name_arg};
 use crate::SoulCrates;
+use crate::events::players;
 use crate::game::open::{self, Via};
 use crate::game::{check, holograms};
 use crate::logic::text::escape;
@@ -64,6 +65,11 @@ fn reload(this: &SoulCrates, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
     menus::close_all(&this.core, ctx, false);
     let core = Arc::clone(&this.core);
     scheduler::run_on(Owner::Global, 0, move |_| holograms::rebuild(&core))?;
+    // New crates need their placeholder values, and keys may have waited for them.
+    for player in Player::online()? {
+        let (core, player) = (Arc::clone(&this.core), player.uuid());
+        scheduler::run_on(Owner::of_entity(player), 0, move |ctx| players::catch_up(&core, ctx, player))?;
+    }
     to.say(&this.core, "reloaded", &[("crates", &crates)])?;
     if !problems.is_empty() {
         to.say(&this.core, "reload-problems", &[("count", &problems.len().to_string())])?;

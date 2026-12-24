@@ -1,5 +1,8 @@
 //! The plugin's menus. Every click in one of them is cancelled, so nothing shown can ever be
 //! taken out; what a click does depends on the player's session.
+//!
+//! A write goes into whatever the player has open, so each menu carries the token of its
+//! session in its first slot and nothing is written without finding it there.
 
 use std::sync::Arc;
 
@@ -9,6 +12,7 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{ItemStack, Uuid, scheduler};
 
 use crate::game::{deliver, items};
+use crate::logic::closing::{self, Closed};
 use crate::state::{Core, id, lock};
 
 pub mod animation;
@@ -43,6 +47,8 @@ pub struct Session {
     pub serial: u64,
     /// What it shows.
     pub kind: Kind,
+    /// Set while the menu is being opened.
+    opening: bool,
 }
 
 /// Whether the player is in the middle of an animation.
@@ -57,15 +63,43 @@ pub fn session(core: &Core, player: Uuid) -> Option<Session> {
     lock(&core.sessions).get(&id(player)).cloned()
 }
 
-/// Opens a menu and remembers what it is. Returns its serial.
-pub fn open(core: &Core, ctx: &Ctx<'_>, player: Uuid, menu: &Menu, kind: Kind) -> Result<u64> {
+/// Opens a menu and remembers what it is. Returns its serial, or `None` if something kept the
+/// menu from opening.
+pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, menu: &Menu, kind: Kind) -> Result<Option<u64>> {
     let serial = core.serial();
-    lock(&core.sessions).insert(id(player), Session { serial, kind });
-    if let Err(e) = ctx.player(player).open(menu) {
-        lock(&core.sessions).remove(&id(player));
-        return Err(e);
+    let session = Session { serial, kind, opening: true };
+    let before = lock(&core.sessions).insert(id(player), session);
+    let opened = ctx.player(player).open(menu).and_then(|_| stamp(ctx, player, &core.token(serial)));
+    // One of the plugin's own menus took the place of a running animation.
+    if before.is_some_and(|s| matches!(s.kind, Kind::Spin)) {
+        hand_out(core, player)?;
     }
-    Ok(serial)
+    let mut sessions = lock(&core.sessions);
+    match opened {
+        Ok(true) => {
+            if let Some(session) = sessions.get_mut(&id(player)).filter(|s| s.serial == serial) {
+                session.opening = false;
+            }
+            Ok(Some(serial))
+        }
+        other => {
+            sessions.remove(&id(player));
+            other.map(|_| None)
+        }
+    }
+}
+
+/// Puts the session's token on the first slot of the menu that just opened. `false` if that
+/// is not a menu of this plugin.
+fn stamp(ctx: &Ctx<'_>, player: Uuid, token: &str) -> Result<bool> {
+    let view = ctx.player(player).menu();
+    let first = view.slot(0)?;
+    if !items::is_marked(&first) {
+        return Ok(false);
+    }
+    items::stamp(&first, token)?;
+    view.set_slot(0, &first)?;
+    Ok(true)
 }
 
 /// Replaces what the session is, if it is still the one with `serial`.
@@ -79,9 +113,58 @@ pub fn update(core: &Core, player: Uuid, serial: u64, kind: Kind) -> bool {
     }
 }
 
-/// Puts a stack into a slot of the open menu.
-pub fn set(ctx: &Ctx<'_>, player: Uuid, slot: u32, stack: &ItemStack) -> Result<()> {
-    ctx.player(player).menu().set_slot(slot, stack)
+/// Whether the player's open menu is the one of this session.
+#[must_use]
+pub fn owns(core: &Core, ctx: &Ctx<'_>, player: Uuid, serial: u64) -> bool {
+    let first = ctx.player(player).menu().slot(0);
+    first.is_ok_and(|first| items::token(&first).as_deref() == Some(core.token(serial).as_str()))
+}
+
+/// Puts a stack into a slot of the session's menu. `false`, with nothing written, if the
+/// player has something else open. Nothing can change the menu between the two: both run in
+/// the same step of the player's owner.
+pub fn set(
+    core: &Core,
+    ctx: &Ctx<'_>,
+    player: Uuid,
+    serial: u64,
+    slot: u32,
+    stack: &ItemStack,
+) -> Result<bool> {
+    if !owns(core, ctx, player, serial) {
+        return Ok(false);
+    }
+    let view = ctx.player(player).menu();
+    if slot == 0 {
+        let first = stack.try_clone()?;
+        items::stamp(&first, &core.token(serial))?;
+        view.set_slot(slot, &first)?;
+    } else {
+        view.set_slot(slot, stack)?;
+    }
+    Ok(true)
+}
+
+/// Ends a session whose menu is gone and hands out what its animation showed.
+pub fn abandon(core: &Core, ctx: &Ctx<'_>, player: Uuid, serial: u64) -> Result<()> {
+    let ended = {
+        let mut sessions = lock(&core.sessions);
+        let same = sessions.get(&id(player)).is_some_and(|s| s.serial == serial);
+        same.then(|| sessions.remove(&id(player))).flatten()
+    };
+    if ended.is_some_and(|s| matches!(s.kind, Kind::Spin)) {
+        deliver::deliver(core, ctx, player, true)?;
+    }
+    Ok(())
+}
+
+/// Hands out the owed prize in the next step of the player's owner.
+fn hand_out(core: &Arc<Core>, player: Uuid) -> Result<()> {
+    let core = Arc::clone(core);
+    scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
+        deliver::deliver(&core, ctx, player, true).map(drop)
+    })?;
+    Ok(())
 }
 
 /// Whether the open menu is one of the plugin's: its first slot carries the mark.
@@ -95,7 +178,7 @@ pub fn on_click(core: &Arc<Core>, ctx: &Ctx<'_>, e: &mut ClickEvent<'_>) -> Resu
         return Ok(());
     }
     let player = e.player();
-    let session = session(core, player);
+    let session = session(core, player).filter(|s| owns(core, ctx, player, s.serial));
     if session.is_none() && !ours(ctx, player) {
         return Ok(());
     }
@@ -115,7 +198,8 @@ pub fn on_click(core: &Arc<Core>, ctx: &Ctx<'_>, e: &mut ClickEvent<'_>) -> Resu
     // Acting in the next step keeps the click itself quick and lets menus change.
     let core = Arc::clone(core);
     scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
-        if self::session(&core, player).is_none_or(|now| now.serial != session.serial) {
+        let same = self::session(&core, player).is_some_and(|now| now.serial == session.serial);
+        if !same || !owns(&core, ctx, player, session.serial) {
             return Ok(());
         }
         match &session.kind {
@@ -146,20 +230,26 @@ pub fn on_drag(core: &Core, ctx: &Ctx<'_>, e: &mut DragEvent<'_>) -> Result<()> 
     Ok(())
 }
 
-/// A menu closed. A running animation is skipped: the prize is handed out at once.
+/// A menu closed, or another one took its place. A running animation is skipped: the prize
+/// is handed out at once.
 pub fn on_close(core: &Arc<Core>, e: &mut MenuEvent<'_>) -> Result<()> {
-    // Another menu takes its place: `open` has already noted the new one.
-    if e.flags() & menu_flag::REPLACED != 0 {
-        return Ok(());
-    }
     let player = e.player();
-    let closed = lock(&core.sessions).remove(&id(player));
-    let gone = menu_flag::PLAYER_LEFT | menu_flag::UNUSABLE;
-    if closed.is_some_and(|s| matches!(s.kind, Kind::Spin)) && e.flags() & gone == 0 {
-        let core = Arc::clone(core);
-        scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
-            deliver::deliver(&core, ctx, player, true).map(drop)
-        })?;
+    let replaced = e.flags() & menu_flag::REPLACED != 0;
+    let gone = e.flags() & (menu_flag::PLAYER_LEFT | menu_flag::UNUSABLE) != 0;
+    let what = {
+        let mut sessions = lock(&core.sessions);
+        let Some(session) = sessions.get(&id(player)) else {
+            return Ok(());
+        };
+        let spinning = matches!(session.kind, Kind::Spin);
+        let what = closing::closed(replaced, session.opening, spinning, gone);
+        if what != Closed::Keep {
+            sessions.remove(&id(player));
+        }
+        what
+    };
+    if what == Closed::EndAndDeliver {
+        hand_out(core, player)?;
     }
     Ok(())
 }

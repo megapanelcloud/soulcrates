@@ -2,12 +2,15 @@
 
 pub mod anim;
 pub mod booking;
+pub mod closing;
 pub mod draw;
+pub mod grid;
 pub mod ledger;
 pub mod pending;
 pub mod random;
 pub mod rarity;
 pub mod saved;
+pub mod seal;
 pub mod spec;
 pub mod spot;
 pub mod text;

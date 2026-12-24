@@ -94,7 +94,7 @@ pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, via: 
         && matches!(via, Via::Block(_))
         && ctx.player(player).state()?.flags & player_flag::SNEAKING != 0
     {
-        let (_, have) = keys_for(ctx, player, &def, via)?;
+        let (_, have) = keys_for(core, ctx, player, &def, via)?;
         openings = booking::openings(have, def.keys_per_open, def.mass_open);
     }
     let draws = if def.animation == Animation::Cosmic { def.picks } else { openings };
@@ -128,8 +128,8 @@ fn present(
 }
 
 /// The keys that would pay an opening.
-pub fn keys_for(ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<(Purse, u32)> {
-    let items = wallet::physical(ctx, player, &def.id)?;
+pub fn keys_for(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<(Purse, u32)> {
+    let items = wallet::physical(core, ctx, player, &def.id)?;
     let balance = u32::try_from(wallet::balance(ctx, player, &def.id)?).unwrap_or(u32::MAX);
     Ok(booking::purse(items, balance, matches!(via, Via::Block(_)), def.keys_per_open))
 }
@@ -244,7 +244,7 @@ pub fn perform(
     let catalog = core.catalog();
     let Request { via, mut draws, mut openings } = request;
     let free = matches!(via, Via::Free);
-    let purse = if free { None } else { Some(keys_for(ctx, player, def, via)?) };
+    let purse = if free { None } else { Some(keys_for(core, ctx, player, def, via)?) };
     if let Some((_, have)) = purse {
         let need = def.keys_per_open.saturating_mul(openings);
         if have < need {
@@ -294,11 +294,12 @@ fn pay(
         crate_id: def.id.clone(),
         crate_name: def.name.clone(),
         won: prizes.iter().map(|p| won(core, &catalog, p, player)).collect::<Result<_>>()?,
+        told: false,
     };
     let cost = def.keys_per_open.saturating_mul(openings);
     match purse {
         Some(Purse::Items) => {
-            if !wallet::take_physical(ctx, player, &def.id, cost)? {
+            if !wallet::take_physical(core, ctx, player, &def.id, cost)? {
                 return Ok(None);
             }
         }

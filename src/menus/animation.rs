@@ -91,9 +91,14 @@ pub fn play(
     for (slot, cell) in &timeline.first {
         menu = menu.set(*slot, painter.stack(*cell)?);
     }
-    let serial = super::open(core, ctx, player, &menu, Kind::Spin)?;
-    let show = Arc::new(Show { painter, timeline });
-    step(core, player, serial, show, 0)
+    match super::open(core, ctx, player, &menu, Kind::Spin) {
+        Ok(Some(serial)) => step(core, player, serial, Arc::new(Show { painter, timeline }), 0),
+        // No show without its menu: the prize comes at once.
+        other => {
+            deliver::deliver(core, ctx, player, true)?;
+            other.map(drop)
+        }
+    }
 }
 
 struct Show {
@@ -116,7 +121,10 @@ fn step(core: &Arc<Core>, player: Uuid, serial: u64, show: Arc<Show>, index: usi
             return Ok(());
         };
         for (slot, cell) in &frame.cells {
-            super::set(ctx, player, *slot, &show.painter.stack(*cell)?)?;
+            let stack = show.painter.stack(*cell)?;
+            if !super::set(&core, ctx, player, serial, *slot, &stack)? {
+                return super::abandon(&core, ctx, player, serial);
+            }
         }
         if let Some(pitch) = frame.tick {
             deliver::sound(ctx, &show.painter.catalog, player, "minecraft:block.note_block.hat", pitch);
@@ -136,7 +144,8 @@ fn finish(core: &Arc<Core>, player: Uuid, serial: u64) -> Result<()> {
         deliver::deliver(&core, ctx, player, true)?;
         let core = Arc::clone(&core);
         scheduler::run_on(Owner::of_entity(player), HOLD, move |ctx| {
-            if super::session(&core, player).is_some_and(|s| s.serial == serial) {
+            let same = super::session(&core, player).is_some_and(|s| s.serial == serial);
+            if same && super::owns(&core, ctx, player, serial) {
                 ctx.player(player).close_menu()?;
             }
             Ok(())

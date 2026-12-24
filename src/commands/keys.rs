@@ -123,7 +123,7 @@ fn take(this: &SoulCrates, inv: &Invocation<'_>, kind: Kind) -> Result<i32> {
         Target::Online(player, name) => {
             let core = Arc::clone(&this.core);
             scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
-                let have = keys::count(ctx, player, &def.id, kind)?;
+                let have = keys::count(&core, ctx, player, &def.id, kind)?;
                 if have < i64::from(count) {
                     let have = have.to_string();
                     return to.say(&core, "not-enough-to-take", &[("player", &name), ("have", &have)]);

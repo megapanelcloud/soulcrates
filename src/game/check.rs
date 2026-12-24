@@ -14,7 +14,7 @@ pub fn items(catalog: &Catalog) -> Vec<String> {
                 problems.push(format!("crate {}: {what}: {e}", def.id));
             }
         };
-        note("key".to_owned(), items::keys(def, 1).map(drop));
+        note("key".to_owned(), items::keys(def, 1, "").map(drop));
         note("icon".to_owned(), items::stacks(&def.icon).map(drop));
         for prize in &def.prizes {
             let what = format!("prize {}", prize.id);

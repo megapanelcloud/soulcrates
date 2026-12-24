@@ -68,6 +68,18 @@ impl Ledger {
         self.entries.push(Entry { id: self.next, player, crate_id, kind, amount });
     }
 
+    /// Gives an entry that could not be applied a new number, above everything the player's
+    /// data may note next, so that it stays waiting.
+    pub fn defer(&mut self, now: i64, id: i64) {
+        let Some(at) = self.entries.iter().position(|e| e.id == id) else {
+            return;
+        };
+        let mut entry = self.entries.remove(at);
+        self.next = self.next.saturating_add(1).max(now);
+        entry.id = self.next;
+        self.entries.push(entry);
+    }
+
     /// The changes of a player to apply now, after `seen`, the last number in its data. Entries
     /// its data already holds are dropped, unless this run applied them (they may not be on
     /// disk yet). Returns whether the ledger changed.
@@ -162,6 +174,26 @@ mod tests {
         assert!(none.is_empty() && changed);
         assert_eq!(ledger.waiting(1, 0, "vote"), 0);
         assert_eq!(ledger.waiting(2, 0, "vote"), 0, "physical keys are no balance");
+    }
+
+    #[test]
+    fn a_deferred_entry_outlives_later_ones_and_they_never_apply_twice() {
+        let mut ledger = Ledger::default();
+        ledger.add(10, 1, "later", Kind::Virtual, 7);
+        ledger.add(11, 1, "vote", Kind::Virtual, 1);
+        let applied = HashSet::new();
+        let (first, _) = ledger.take_for(1, 0, &applied);
+        // The first cannot be applied, the second is.
+        ledger.defer(12, first[0].id);
+        let seen = first[1].id;
+        // After a restart: the applied one goes, the deferred one comes again.
+        let (mut ledger, problems) = Ledger::read(&ledger.write());
+        assert!(problems.is_empty());
+        let (next, changed) = ledger.take_for(1, seen, &applied);
+        assert!(changed);
+        assert_eq!((next.len(), next[0].crate_id.as_str(), next[0].amount), (1, "later", 7));
+        assert_eq!(ledger.waiting(1, seen, "later"), 7);
+        assert_eq!(ledger.waiting(1, seen, "vote"), 0);
     }
 
     #[test]

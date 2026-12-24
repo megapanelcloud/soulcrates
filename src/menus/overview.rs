@@ -35,10 +35,11 @@ fn places(catalog: &Catalog) -> (Vec<(u32, Arc<CrateDef>)>, u32) {
     (placed, (last / 9 + 2).clamp(3, 6))
 }
 
-fn crate_icon(catalog: &Catalog, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Result<ItemStack> {
+fn crate_icon(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Result<ItemStack> {
+    let catalog = core.catalog();
     let lang = &catalog.lang;
     let balance = wallet::balance(ctx, player, &def.id)?;
-    let physical = wallet::physical(ctx, player, &def.id)?;
+    let physical = wallet::physical(core, ctx, player, &def.id)?;
     let opened = wallet::opened(ctx, player, &def.id)?;
     let mut lore = def.description.clone();
     lore.push(String::new());
@@ -55,7 +56,7 @@ fn crate_icon(catalog: &Catalog, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) ->
 }
 
 /// Opens the menu.
-pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
+pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     let catalog = core.catalog();
     let (placed, rows) = places(&catalog);
     let used: Vec<u32> = placed.iter().map(|(s, _)| *s).collect();
@@ -64,7 +65,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     menu = frame(menu, rows, &used)?;
     let mut crates = Vec::new();
     for (slot, def) in placed.into_iter().filter(|(s, _)| *s < rows * 9 && *s != close) {
-        menu = menu.set(slot, crate_icon(&catalog, ctx, player, &def)?);
+        menu = menu.set(slot, crate_icon(core, ctx, player, &def)?);
         crates.push((slot, def.id.clone()));
     }
     if crates.is_empty() {
@@ -101,7 +102,7 @@ pub fn click(
         return Ok(());
     };
     // Kept in the menu when there is nothing to open with.
-    match open::keys_for(ctx, player, def, Via::Remote)? {
+    match open::keys_for(core, ctx, player, def, Via::Remote)? {
         (_, have) if have >= def.keys_per_open => open::open(core, ctx, player, crate_id, Via::Remote),
         (_, have) => {
             open::lacking(&catalog, ctx, player, def, def.keys_per_open, have)?;

@@ -28,9 +28,13 @@ pub struct Pending {
     pub crate_name: String,
     /// The prizes.
     pub won: Vec<Won>,
+    /// Whether the win was told and its commands taken: what is left are only stacks that
+    /// did not fit yet.
+    pub told: bool,
 }
 
-const VERSION: u8 = 1;
+/// Version 1 had no `told`; it is still read.
+const VERSION: u8 = 2;
 /// No list or text is longer; keeps a damaged record from asking for gigabytes.
 const MAX: usize = 4 * 1024 * 1024;
 
@@ -83,6 +87,7 @@ impl Pending {
         let mut out = vec![VERSION];
         put(&mut out, self.crate_id.as_bytes());
         put(&mut out, self.crate_name.as_bytes());
+        out.push(u8::from(self.told));
         put_count(&mut out, self.won.len());
         for won in &self.won {
             put(&mut out, won.prize.as_bytes());
@@ -101,11 +106,13 @@ impl Pending {
     #[must_use]
     pub fn decode(bytes: &[u8]) -> Option<Pending> {
         let mut r = Reader(bytes);
-        if r.take(1)?.first() != Some(&VERSION) {
+        let version = *r.take(1)?.first()?;
+        if version == 0 || version > VERSION {
             return None;
         }
         let crate_id = r.text()?;
         let crate_name = r.text()?;
+        let told = version > 1 && r.take(1)?.first() == Some(&1);
         let won = r.list(|r| {
             Some(Won {
                 prize: r.text()?,
@@ -116,19 +123,29 @@ impl Pending {
                 commands: r.list(Reader::text)?,
             })
         })?;
-        r.0.is_empty().then_some(Pending { crate_id, crate_name, won })
+        r.0.is_empty().then_some(Pending { crate_id, crate_name, won, told })
     }
 
-    /// The number of stacks it gives.
+    /// Takes the next stacks to hand out, at most `most`. What is taken is no longer owed.
+    pub fn take_stacks(&mut self, most: usize) -> Vec<Vec<u8>> {
+        let mut taken = Vec::new();
+        for won in &mut self.won {
+            let count = won.items.len().min(most - taken.len());
+            taken.extend(won.items.drain(..count));
+        }
+        taken
+    }
+
+    /// Marks the win as told and takes its commands: both happen once.
+    pub fn take_commands(&mut self) -> Vec<String> {
+        self.told = true;
+        self.won.iter_mut().flat_map(|w| w.commands.drain(..)).collect()
+    }
+
+    /// The number of stacks still owed.
     #[must_use]
     pub fn stacks(&self) -> usize {
         self.won.iter().map(|w| w.items.len()).sum()
-    }
-
-    /// Whether handing it out runs a command.
-    #[must_use]
-    pub fn has_commands(&self) -> bool {
-        self.won.iter().any(|w| !w.commands.is_empty())
     }
 }
 
@@ -148,6 +165,7 @@ mod tests {
                 items: vec![vec![1, 2, 3], vec![]],
                 commands: vec!["say hi".into()],
             }],
+            told: false,
         }
     }
 
@@ -156,7 +174,33 @@ mod tests {
         let pending = sample();
         assert_eq!(Pending::decode(&pending.encode()), Some(pending.clone()));
         assert_eq!(pending.stacks(), 2);
-        assert!(pending.has_commands());
+    }
+
+    #[test]
+    fn a_big_win_is_handed_out_in_parts_and_each_stack_once() {
+        let won = |n: u8| Won { items: (0..30).map(|i| vec![n, i]).collect(), ..sample().won.remove(0) };
+        let mut owed = Pending { won: vec![won(1), won(2)], ..sample() };
+        assert_eq!(owed.take_commands().len(), 2);
+        let mut given = owed.take_stacks(36);
+        assert_eq!((given.len(), owed.stacks()), (36, 24));
+        // What is left survives the player's data, with nothing to tell or run again.
+        let mut owed = Pending::decode(&owed.encode()).unwrap();
+        assert!(owed.told && owed.take_commands().is_empty());
+        assert!(owed.take_stacks(0).is_empty());
+        given.extend(owed.take_stacks(36));
+        assert_eq!((given.len(), owed.stacks()), (60, 0));
+        given.sort();
+        given.dedup();
+        assert_eq!(given.len(), 60);
+    }
+
+    #[test]
+    fn a_record_of_the_first_version_is_read() {
+        let mut bytes = sample().encode();
+        bytes[0] = 1;
+        // Version 1 had no `told` byte after the two texts.
+        bytes.remove(1 + 4 + "vote".len() + 4 + "<gold>Vote".len());
+        assert_eq!(Pending::decode(&bytes), Some(sample()));
     }
 
     #[test]

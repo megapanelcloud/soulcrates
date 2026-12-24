@@ -15,7 +15,8 @@ no-free-slots: "<red>Make room first: this crate needs <white>{slots}</white> fr
 no-prizes: "<red>There is nothing left for you to win in {crate}<red>."
 not-now: "<red>You can't open a crate right now."
 already-open: "<red>You are already opening a crate."
-prize-waiting: "<yellow>A prize is waiting for you. Free <white>{slots}</white> more slots and use <click:run_command:/crates claim><white><underlined>/crates claim</underlined></white></click>."
+prize-left: "<yellow>Stacks of your prize still waiting: <white>{stacks}</white>. Make room and use <click:run_command:/crates claim><white><underlined>/crates claim</underlined></white></click>."
+claimed: "<green>All of your prize is in your inventory now."
 nothing-to-claim: "<gray>No prize is waiting for you."
 
 won: "<gray>You won <reset>{prize}<reset> <gray>from <reset>{crate}<reset><gray>."

@@ -4,11 +4,12 @@
 //!
 //! All functions run on the player's owner.
 
-use soulshale_plugin::Uuid;
 use soulshale_plugin::prelude::*;
+use soulshale_plugin::{ItemStack, Uuid};
 
 use crate::game::items;
 use crate::logic::pending::Pending;
+use crate::logic::seal;
 use crate::state::{Core, id, lock};
 
 /// The main inventory slots, as `/item` names them.
@@ -88,13 +89,19 @@ pub fn set_seen(ctx: &Ctx<'_>, player: Uuid, number: i64) -> Result<()> {
     ctx.entity(player).put_data("seen", number)
 }
 
+/// Whether a stack pays for a crate: its key, with the secret of this server.
+fn pays(core: &Core, stack: &ItemStack, crate_id: &str) -> bool {
+    items::key_of(stack).as_deref() == Some(crate_id)
+        && seal::genuine(&core.data().seals, crate_id, &items::seal_of(stack))
+}
+
 /// The key items of a crate in the inventory and the off hand.
-pub fn physical(ctx: &Ctx<'_>, player: Uuid, crate_id: &str) -> Result<u32> {
+pub fn physical(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str) -> Result<u32> {
     let entity = ctx.entity(player);
     let mut count = 0u32;
     for slot in inventory().chain(["weapon.offhand".to_owned()]) {
         let stack = entity.slot(&slot)?;
-        if items::key_of(&stack).as_deref() == Some(crate_id) {
+        if pays(core, &stack, crate_id) {
             count = count.saturating_add(stack.count()?);
         }
     }
@@ -102,8 +109,8 @@ pub fn physical(ctx: &Ctx<'_>, player: Uuid, crate_id: &str) -> Result<u32> {
 }
 
 /// Takes key items, the held stack first. `false`, with nothing taken, if there are too few.
-pub fn take_physical(ctx: &Ctx<'_>, player: Uuid, crate_id: &str, amount: u32) -> Result<bool> {
-    if physical(ctx, player, crate_id)? < amount {
+pub fn take_physical(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, amount: u32) -> Result<bool> {
+    if physical(core, ctx, player, crate_id)? < amount {
         return Ok(false);
     }
     let entity = ctx.entity(player);
@@ -114,7 +121,7 @@ pub fn take_physical(ctx: &Ctx<'_>, player: Uuid, crate_id: &str, amount: u32) -
             break;
         }
         let stack = entity.slot(&slot)?;
-        if items::key_of(&stack).as_deref() != Some(crate_id) {
+        if !pays(core, &stack, crate_id) {
             continue;
         }
         let have = stack.count()?;

@@ -30,6 +30,8 @@ pub enum DataFile {
     Wins,
     /// Keys waiting for offline players.
     Waiting,
+    /// The secret of each crate's key items.
+    Seals,
 }
 
 impl DataFile {
@@ -38,6 +40,7 @@ impl DataFile {
             DataFile::Locations => "locations.txt",
             DataFile::Wins => "wins.txt",
             DataFile::Waiting => "keys-waiting.txt",
+            DataFile::Seals => "key-secrets.txt",
         }
     }
 }

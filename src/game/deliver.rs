@@ -35,45 +35,72 @@ pub fn sound(ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, name: &str, pitch: 
     }
 }
 
-/// Hands out what the player is owed. Items and the record of them change in the same step.
+/// Writes down what is still owed.
+fn record(ctx: &Ctx<'_>, player: Uuid, owed: &Pending) -> Result<()> {
+    wallet::set_pending(ctx, player, (owed.stacks() > 0).then_some(owed))
+}
+
+/// Gives as many of the owed stacks as fit. Stacks of a kind fill up one slot, so this asks for
+/// the room again until none is left. Each batch is struck off in the same step before it is
+/// given.
+fn give_what_fits(ctx: &Ctx<'_>, player: Uuid, owed: &mut Pending) -> Result<()> {
+    loop {
+        let batch = owed.take_stacks(wallet::free_slots(ctx, player)?);
+        if batch.is_empty() {
+            return Ok(());
+        }
+        record(ctx, player, owed)?;
+        for nbt in &batch {
+            match ItemStack::from_nbt(nbt) {
+                Ok(stack) => ctx.player(player).give(&stack)?,
+                Err(e) => soulshale_plugin::error!("a prize of {} cannot be read: {e}", owed.crate_id),
+            }
+        }
+    }
+}
+
+/// Hands out what the player is owed, as far as it fits. Items and the record of them change
+/// in the same step.
 pub fn deliver(core: &Core, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> Result<Outcome> {
-    let Some(pending) = wallet::pending(ctx, player)? else {
+    let Some(mut owed) = wallet::pending(ctx, player)? else {
         return Ok(Outcome::Nothing);
     };
     if !wallet::alive(ctx, player) {
         return Ok(Outcome::Waiting);
     }
     let catalog = core.catalog();
-    let mut stacks = Vec::new();
-    for nbt in pending.won.iter().flat_map(|w| &w.items) {
-        match ItemStack::from_nbt(nbt) {
-            Ok(stack) => stacks.push(stack),
-            Err(e) => soulshale_plugin::error!("a prize of {} cannot be read: {e}", pending.crate_id),
-        }
-    }
-    let free = wallet::free_slots(ctx, player)?;
-    if free < stacks.len() {
-        if tell_waiting {
-            let missing = (stacks.len() - free).to_string();
-            let text = catalog.lang.message(player, "prize-waiting", &[("slots", &missing)]);
-            Player::new(player).send(text)?;
-        }
+    let waiting = |left: usize| {
+        let text = catalog.lang.message(player, "prize-left", &[("stacks", &left.to_string())]);
+        if tell_waiting { Player::new(player).send(text) } else { Ok(()) }
+    };
+    if owed.stacks() > 0 && wallet::free_slots(ctx, player)? == 0 {
+        waiting(owed.stacks())?;
         return Ok(Outcome::Waiting);
     }
-    wallet::set_pending(ctx, player, None)?;
-    for stack in &stacks {
-        ctx.player(player).give(stack)?;
-    }
-    if pending.has_commands() {
+    let first = !owed.told;
+    let pending = owed.clone();
+    let commands = owed.take_commands();
+    record(ctx, player, &owed)?;
+    give_what_fits(ctx, player, &mut owed)?;
+    if !commands.is_empty() {
         // Saved first: a crash now loses a command at worst, and never runs one twice.
         if let Err(e) = raw::players::save_live(ctx, player) {
             soulshale_plugin::warn!("could not save a player before prize commands: {e}");
         }
-        for command in pending.won.iter().flat_map(|w| &w.commands) {
+        for command in &commands {
             soulshale_plugin::run_console(command)?;
         }
     }
-    celebrate(ctx, &catalog, player, &pending)?;
+    if first {
+        celebrate(ctx, &catalog, player, &pending)?;
+    }
+    if owed.stacks() > 0 {
+        waiting(owed.stacks())?;
+        return Ok(Outcome::Waiting);
+    }
+    if !first {
+        Player::new(player).send(catalog.lang.message(player, "claimed", &[]))?;
+    }
     Ok(Outcome::Done)
 }
 

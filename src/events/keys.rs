@@ -9,6 +9,8 @@ use soulshale_plugin::{BlockPos, Concurrent, ItemStack, Uuid, WorldHandle, event
 
 use crate::SoulCrates;
 use crate::game::items;
+use crate::logic::grid;
+use crate::state::{Core, id, lock};
 
 fn is_key(item: &event::ItemRef<'_>) -> Result<bool> {
     Ok(!item.is_empty() && items::key_of(&item.to_owned()?).is_some())
@@ -37,9 +39,27 @@ fn key_in_crafter(ctx: &Ctx<'_>, world: WorldHandle, pos: BlockPos) -> Result<bo
     Ok(stacks.iter().any(|s| items::key_of(s).is_some()))
 }
 
-/// The input slots of a crafting menu: 3×3 at a table, 2×2 in the inventory.
-fn crafting_inputs(ctx: &Ctx<'_>, player: Uuid) -> bool {
-    key_in_menu(ctx, player, 1..10)
+/// Whether the grid the player crafts in holds a key.
+fn key_in_grid(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> bool {
+    let at_table = lock(&core.tables).contains(&id(player));
+    key_in_menu(ctx, player, grid::crafting(at_table))
+}
+
+/// Keeps track of who has a crafting table open: its grid and the player's own look the same
+/// from a crafting event.
+fn register_tables(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
+    // Nested: the plugin's own menus fire these from within its calls.
+    load.on::<event::InventoryOpen>().nested().handle(|this, _, e| {
+        if e.menu_type() == "minecraft:crafting" {
+            lock(&this.core.tables).insert(id(e.player()));
+        }
+        Ok(())
+    })?;
+    load.on::<event::InventoryClose>().nested().handle(|this, _, e| {
+        lock(&this.core.tables).remove(&id(e.player()));
+        Ok(())
+    })?;
+    Ok(())
 }
 
 /// Makes an offered result disappear.
@@ -77,14 +97,15 @@ pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
         }
         Ok(())
     })?;
-    load.on::<event::CraftPrepare>().handle(|_, ctx, e| {
-        if crafting_inputs(ctx, e.player()) {
+    register_tables(load)?;
+    load.on::<event::CraftPrepare>().handle(|this, ctx, e| {
+        if key_in_grid(&this.core, ctx, e.player()) {
             empty(&e.result())?;
         }
         Ok(())
     })?;
-    load.on::<event::CraftItem>().handle(|_, ctx, e| {
-        if crafting_inputs(ctx, e.player()) {
+    load.on::<event::CraftItem>().handle(|this, ctx, e| {
+        if key_in_grid(&this.core, ctx, e.player()) {
             e.cancel();
         }
         Ok(())

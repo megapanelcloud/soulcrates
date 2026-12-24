@@ -151,7 +151,7 @@ fn list_online(core: &Core, ctx: &Ctx<'_>, player: Uuid, to: Replier) -> Result<
         numbers.push((
             index,
             wallet::balance(ctx, player, &def.id)?,
-            Some(wallet::physical(ctx, player, &def.id)?),
+            Some(wallet::physical(core, ctx, player, &def.id)?),
             wallet::opened(ctx, player, &def.id)?,
         ));
     }

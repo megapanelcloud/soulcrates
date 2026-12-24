@@ -58,6 +58,10 @@ impl ConcurrentPlugin for SoulCrates {
         for player in Player::online()? {
             let (core, player) = (Arc::clone(&self.core), player.uuid());
             scheduler::run_on(Owner::of_entity(player), 1, move |ctx| {
+                // What was open before the reload is unknown, a crafting table included.
+                if let Err(e) = ctx.player(player).close_menu() {
+                    soulshale_plugin::debug!("could not close a menu: {e}");
+                }
                 events::players::welcome(&core, ctx, player)
             })?;
         }

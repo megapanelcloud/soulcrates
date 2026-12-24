@@ -15,7 +15,8 @@ no-free-slots: "<red>Mach erst Platz: Diese Kiste braucht <white>{slots}</white>
 no-prizes: "<red>In {crate}<red> gibt es nichts mehr für dich zu gewinnen."
 not-now: "<red>Gerade kannst du keine Kiste öffnen."
 already-open: "<red>Du öffnest schon eine Kiste."
-prize-waiting: "<yellow>Ein Gewinn wartet auf dich. Mach noch <white>{slots}</white> Plätze frei und nutze <click:run_command:/crates claim><white><underlined>/crates claim</underlined></white></click>."
+prize-left: "<yellow>Noch wartende Stapel deines Gewinns: <white>{stacks}</white>. Mach Platz und nutze <click:run_command:/crates claim><white><underlined>/crates claim</underlined></white></click>."
+claimed: "<green>Dein Gewinn ist jetzt vollständig in deinem Inventar."
 nothing-to-claim: "<gray>Es wartet kein Gewinn auf dich."
 
 won: "<gray>Du hast <reset>{prize}<reset> <gray>aus <reset>{crate}<reset> <gray>gewonnen."

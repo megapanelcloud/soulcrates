@@ -8,9 +8,11 @@ use soulshale_plugin::Uuid;
 use crate::logic::spec::{CrateDef, ItemSpec};
 use crate::placeholders;
 
-/// The data key that names the crate of a key item. Only plugins can write it, so renaming an
-/// item never makes a key.
+/// The data key that names the crate of a key item. Renaming an item does not write it, but a
+/// player in creative mode can give themselves any data: only the seal makes a key pay.
 const KEY: &str = "key";
+/// The data key of the crate's secret on a key item.
+const SEAL: &str = "seal";
 /// The data key on every item a menu shows.
 const MENU: &str = "menu";
 
@@ -87,24 +89,43 @@ pub fn stacks(spec: &ItemSpec) -> Result<Vec<ItemStack>> {
     Ok(out)
 }
 
-/// Key items of a crate.
-pub fn keys(def: &CrateDef, amount: u32) -> Result<Vec<ItemStack>> {
+/// Key items of a crate, carrying its secret.
+pub fn keys(def: &CrateDef, amount: u32, seal: &str) -> Result<Vec<ItemStack>> {
     let mut spec = def.key.clone();
     spec.amount = amount;
     let out = stacks(&spec)?;
     for key in &out {
         key.put_data(KEY, def.id.clone())?;
+        key.put_data(SEAL, seal.to_owned())?;
     }
     Ok(out)
 }
 
-/// The crate a stack is a key of.
+/// The crate a stack says it is a key of. Enough to keep the item from being used up; whether
+/// it pays is up to its seal.
 #[must_use]
 pub fn key_of(stack: &ItemStack) -> Option<String> {
     if stack.is_empty() {
         return None;
     }
     stack.get_data::<String>(KEY).ok().flatten()
+}
+
+/// The secret a key item carries.
+#[must_use]
+pub fn seal_of(stack: &ItemStack) -> String {
+    stack.get_data::<String>(SEAL).ok().flatten().unwrap_or_default()
+}
+
+/// Puts a session's token on a menu item.
+pub fn stamp(stack: &ItemStack, token: &str) -> Result<()> {
+    stack.put_data(MENU, token.to_owned())
+}
+
+/// The token on a menu item.
+#[must_use]
+pub fn token(stack: &ItemStack) -> Option<String> {
+    stack.get_data::<String>(MENU).ok().flatten()
 }
 
 /// Marks a stack as belonging to a menu: clicks on a menu with a marked first slot change

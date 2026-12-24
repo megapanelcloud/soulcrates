@@ -8,6 +8,7 @@ use soulshale_plugin::{ItemStack, Uuid};
 use super::{Kind, Press, frame, overview};
 use crate::game::open::{self, Via};
 use crate::game::{deliver, items};
+use crate::logic::booking::{self, Scope};
 use crate::logic::draw::{self, Entry};
 use crate::logic::rarity;
 use crate::logic::spec::{CrateDef, ItemSpec, Prize};
@@ -42,7 +43,13 @@ fn slot_of(index: usize) -> u32 {
 }
 
 /// The lore of a prize: rarity, chance and what is left of it.
-fn lore(catalog: &Catalog, prize: &Prize, entry: &Entry, chance: f64) -> Vec<String> {
+fn lore(
+    catalog: &Catalog,
+    prize: &Prize,
+    entry: &Entry,
+    chance: f64,
+    limit: Option<(Scope, u32)>,
+) -> Vec<String> {
     let lang = &catalog.lang;
     let mut lore: Vec<String> = Vec::new();
     if let Some(r) = rarity::find(&catalog.settings.rarities, &prize.rarity) {
@@ -57,8 +64,11 @@ fn lore(catalog: &Catalog, prize: &Prize, entry: &Entry, chance: f64) -> Vec<Str
         lore.push(lang.raw("preview-used-up", &[]));
     } else {
         lore.push(lang.raw("preview-chance", &[("chance", &draw::percent(chance))]));
-        if let Some(left) = entry.left {
-            let key = if prize.limit_player > 0 { "preview-limit-player" } else { "preview-limit-server" };
+        if let Some((scope, left)) = limit {
+            let key = match scope {
+                Scope::Player => "preview-limit-player",
+                Scope::Server => "preview-limit-server",
+            };
             lore.push(lang.raw(key, &[("left", &left.to_string())]));
         }
     }
@@ -80,13 +90,14 @@ fn order(catalog: &Catalog, def: &CrateDef) -> Vec<usize> {
 }
 
 /// Opens a page.
-pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usize) -> Result<()> {
+pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usize) -> Result<()> {
     let catalog = core.catalog();
     let Some(def) = catalog.find(crate_id) else {
         return Ok(());
     };
     let lang = &catalog.lang;
-    let entries = open::entries(core, ctx, player, def)?.0;
+    let (entries, player_won) = open::entries(core, ctx, player, def)?;
+    let wins = core.data().wins.clone();
     let chances = draw::chances(&entries);
     let order = order(&catalog, def);
     let pages = order.len().div_ceil(PER_PAGE).max(1);
@@ -110,8 +121,11 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
             icon.enchantments.clone_from(&first.enchantments);
         }
         icon.amount = prize.items.first().map_or(1, |i| i.amount);
-        menu = menu
-            .set(slot_of(place), items::icon(player, &icon, &name, &lore(&catalog, prize, entry, *chance))?);
+        let everyone = wins.get(&(def.id.clone(), prize.id.clone())).copied().unwrap_or(0);
+        let own = player_won.get(*index).copied().unwrap_or(0);
+        let limit = booking::binding(prize.limit_player, own, prize.limit_server, everyone);
+        let lore = lore(&catalog, prize, entry, *chance, limit);
+        menu = menu.set(slot_of(place), items::icon(player, &icon, &name, &lore)?);
     }
     menu = menu.set(bar.back, button(player, "minecraft:arrow", &lang.raw("menu-back", &[]), &[])?);
     menu = menu.set(bar.close, button(player, "minecraft:barrier", &lang.raw("menu-close", &[]), &[])?);
@@ -126,7 +140,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
         };
         menu = menu.set(slot, stack);
     }
-    let (_, have) = open::keys_for(ctx, player, def, Via::Remote)?;
+    let (_, have) = open::keys_for(core, ctx, player, def, Via::Remote)?;
     let values = [("need", def.keys_per_open.to_string()), ("have", have.to_string())];
     let cost = lang.raw("preview-open-lore", &[("need", &values[0].1), ("have", &values[1].1)]);
     let open_name = lang.raw("preview-open", &[]);
