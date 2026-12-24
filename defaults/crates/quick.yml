@@ -16,7 +16,8 @@ key:
 hologram:
   lines:
     - "{crate}"
-    - "<gray>Sneak to open <white>10</white>"
+    - "<gray>Right-click: <white>open</white>"
+    - "<gray>Sneak: <white>open 10</white>"
 prizes:
   coal:
     weight: 30

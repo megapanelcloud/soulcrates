@@ -155,7 +155,7 @@ impl CrateDef {
             hologram: yaml::texts(&root["hologram"]["lines"]),
             hologram_height: yaml::float(&root["hologram"]["height"])
                 .filter(|h| (0.0..=16.0).contains(h))
-                .unwrap_or(1.4),
+                .unwrap_or(1.25),
             picks: yaml::count(&root["picks"], 9).unwrap_or(3).max(1),
             mass_open: yaml::count(&root["mass-open"], 64).unwrap_or(10).max(1),
             prizes,

@@ -24,8 +24,7 @@ fn text_display(key: &str, markup: &str) -> Result<Compound> {
         .with("billboard", "center")
         .with("alignment", "center")
         .with("line_width", 240)
-        .with("shadow", true)
-        .with("background", 0))
+        .with("shadow", true))
 }
 
 fn spawn(kind: &str, at: Location, data: &Compound) -> Result<FakeEntity> {
@@ -60,17 +59,11 @@ pub fn rebuild(core: &Core) -> Result<()> {
         }
         let lines: Vec<String> = def.hologram.iter().map(|l| fill(l, &[("crate", &def.name)])).collect();
         let (x, y, z) = spot.pos;
-        let at = Location {
-            world: world.0,
-            pos: Vec3 { x: f64::from(x) + 0.5, y: f64::from(y) + def.hologram_height, z: f64::from(z) + 0.5 },
-            yaw: 0.0,
-            pitch: 0.0,
-        };
-        let entity = spawn(
-            "minecraft:text_display",
-            at,
-            &text_display("text", &placeholders::shown(None, lines.join("<newline>")))?,
-        )?;
+        let pos =
+            Vec3 { x: f64::from(x) + 0.5, y: f64::from(y) + def.hologram_height, z: f64::from(z) + 0.5 };
+        let at = Location { world: world.0, pos, yaw: 0.0, pitch: 0.0 };
+        let text = placeholders::shown(None, lines.join("<reset><newline>"));
+        let entity = spawn("minecraft:text_display", at, &text_display("text", &text)?)?;
         entity.show(&PlayerView::for_all(&players))?;
         shown.push(Arc::new(entity));
     }

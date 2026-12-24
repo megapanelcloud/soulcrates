@@ -13,6 +13,7 @@ use crate::logic::draw::Entry;
 use crate::logic::pending::Pending;
 use crate::logic::rarity;
 use crate::logic::spec::{Animation, CrateDef, ItemSpec};
+use crate::logic::text::{escape, strip};
 use crate::state::{Catalog, Core};
 
 /// Ticks the won prize stays on screen.
@@ -81,7 +82,8 @@ pub fn play(
     painter: Painter,
     timeline: Timeline,
 ) -> Result<()> {
-    let title = painter.catalog.lang.text(player, "opening-title", &[("crate", &painter.def.name)]);
+    let title =
+        painter.catalog.lang.text(player, "opening-title", &[("crate", &escape(&strip(&painter.def.name)))]);
     let mut menu = Menu::chest(timeline.rows, title);
     // Slots the animation never touches stay framed.
     let used: Vec<u32> = timeline.first.iter().map(|(s, _)| *s).collect();

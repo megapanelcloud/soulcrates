@@ -11,14 +11,29 @@ use crate::game::{deliver, items};
 use crate::logic::draw::{self, Entry};
 use crate::logic::rarity;
 use crate::logic::spec::{CrateDef, ItemSpec, Prize};
+use crate::logic::text::{escape, strip};
 use crate::state::{Catalog, Core};
 
 const PER_PAGE: usize = 28;
-const BACK: u32 = 45;
-const PREVIOUS: u32 = 48;
-const OPEN: u32 = 49;
-const NEXT: u32 = 50;
-const CLOSE: u32 = 53;
+
+/// The rows of the menu: as many as the prizes need, so that a small crate looks full.
+fn rows(prizes: usize) -> u32 {
+    u32::try_from(prizes.div_ceil(7).clamp(1, 4)).unwrap_or(4) + 2
+}
+
+/// The slots of the bottom row: back left, close right, paging around the open button.
+struct Bar {
+    back: u32,
+    previous: u32,
+    open: u32,
+    next: u32,
+    close: u32,
+}
+
+fn bar(prizes: usize) -> Bar {
+    let left = (rows(prizes) - 1) * 9;
+    Bar { back: left, previous: left + 3, open: left + 4, next: left + 5, close: left + 8 }
+}
 
 /// The slot of the nth prize of a page: four rows of seven inside the frame.
 fn slot_of(index: usize) -> u32 {
@@ -76,8 +91,10 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
     let order = order(&catalog, def);
     let pages = order.len().div_ceil(PER_PAGE).max(1);
     let page = page.min(pages - 1);
-    let title = lang.text(player, "preview-title", &[("crate", &def.name)]);
-    let mut menu = frame(Menu::chest(6, title), 6, &[BACK, PREVIOUS, OPEN, NEXT, CLOSE])?;
+    let title = lang.text(player, "preview-title", &[("crate", &escape(&strip(&def.name)))]);
+    let (rows, bar) = (rows(def.prizes.len()), bar(def.prizes.len()));
+    let used = [bar.back, bar.previous, bar.open, bar.next, bar.close];
+    let mut menu = frame(Menu::chest(rows, title), rows, &used)?;
     for (place, index) in order.iter().skip(page * PER_PAGE).take(PER_PAGE).enumerate() {
         let (Some(prize), Some(entry), Some(chance)) =
             (def.prizes.get(*index), entries.get(*index), chances.get(*index))
@@ -96,11 +113,11 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
         menu = menu
             .set(slot_of(place), items::icon(player, &icon, &name, &lore(&catalog, prize, entry, *chance))?);
     }
-    menu = menu.set(BACK, button(player, "minecraft:arrow", &lang.raw("menu-back", &[]), &[])?);
-    menu = menu.set(CLOSE, button(player, "minecraft:barrier", &lang.raw("menu-close", &[]), &[])?);
+    menu = menu.set(bar.back, button(player, "minecraft:arrow", &lang.raw("menu-back", &[]), &[])?);
+    menu = menu.set(bar.close, button(player, "minecraft:barrier", &lang.raw("menu-close", &[]), &[])?);
     let page_line =
         lang.raw("menu-page", &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
-    let shown = [(PREVIOUS, page > 0, "menu-previous"), (NEXT, page + 1 < pages, "menu-next")];
+    let shown = [(bar.previous, page > 0, "menu-previous"), (bar.next, page + 1 < pages, "menu-next")];
     for (slot, visible, key) in shown {
         let stack = if visible {
             button(player, "minecraft:spectral_arrow", &lang.raw(key, &[]), std::slice::from_ref(&page_line))?
@@ -113,7 +130,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
     let values = [("need", def.keys_per_open.to_string()), ("have", have.to_string())];
     let cost = lang.raw("preview-open-lore", &[("need", &values[0].1), ("have", &values[1].1)]);
     let open_name = lang.raw("preview-open", &[]);
-    menu = menu.set(OPEN, items::icon(player, &def.key, &open_name, &[cost])?);
+    menu = menu.set(bar.open, items::icon(player, &def.key, &open_name, &[cost])?);
     let kind = Kind::Preview { crate_id: def.id.clone(), page };
     super::open(core, ctx, player, &menu, kind)?;
     Ok(())
@@ -130,32 +147,27 @@ pub fn click(
 ) -> Result<()> {
     let catalog = core.catalog();
     let click = || deliver::sound(ctx, &catalog, player, "minecraft:ui.button.click", 1.0);
-    match press.slot {
-        BACK => {
-            click();
-            overview::show(core, ctx, player)
-        }
-        CLOSE => {
-            click();
-            ctx.player(player).close_menu()
-        }
-        PREVIOUS if page > 0 => {
-            click();
-            show(core, ctx, player, crate_id, page - 1)
-        }
-        NEXT => {
-            let more = catalog.find(crate_id).is_some_and(|d| d.prizes.len() > (page + 1) * PER_PAGE);
-            if !more {
-                return Ok(());
-            }
-            click();
-            show(core, ctx, player, crate_id, page + 1)
-        }
-        OPEN => {
-            click();
-            open::open(core, ctx, player, crate_id, Via::Remote)
-        }
-        _ => Ok(()),
+    let Some(def) = catalog.find(crate_id) else {
+        return Ok(());
+    };
+    let bar = bar(def.prizes.len());
+    if press.slot == bar.back {
+        click();
+        overview::show(core, ctx, player)
+    } else if press.slot == bar.close {
+        click();
+        ctx.player(player).close_menu()
+    } else if press.slot == bar.previous && page > 0 {
+        click();
+        show(core, ctx, player, crate_id, page - 1)
+    } else if press.slot == bar.next && def.prizes.len() > (page + 1) * PER_PAGE {
+        click();
+        show(core, ctx, player, crate_id, page + 1)
+    } else if press.slot == bar.open {
+        click();
+        open::open(core, ctx, player, crate_id, Via::Remote)
+    } else {
+        Ok(())
     }
 }
 
@@ -170,5 +182,11 @@ mod tests {
             assert!((1..=4).contains(&(slot / 9)) && (1..=7).contains(&(slot % 9)));
         }
         assert_eq!((slot_of(0), slot_of(27)), (10, 43));
+    }
+
+    #[test]
+    fn the_menu_grows_with_the_prizes() {
+        assert_eq!((rows(1), rows(7), rows(8), rows(28), rows(100)), (3, 3, 4, 6, 6));
+        assert_eq!((bar(9).back, bar(9).close, bar(40).open), (27, 35, 49));
     }
 }

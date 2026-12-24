@@ -13,7 +13,8 @@ key:
 hologram:
   lines:
     - "{crate}"
-    - "<gray>Right-click <white>open</white> · Left-click <white>prizes</white>"
+    - "<gray>Right-click: <white>open</white>"
+    - "<gray>Left-click: <white>prizes</white>"
 prizes:
   cookies:
     weight: 24
