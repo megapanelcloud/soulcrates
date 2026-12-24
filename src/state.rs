@@ -12,7 +12,7 @@ use crate::config::Settings;
 use crate::lang::Lang;
 use crate::logic::ledger::Ledger;
 use crate::logic::random::Rng;
-use crate::logic::seal::{self, Seals};
+use crate::logic::seal::{self, Issue, Seals};
 use crate::logic::spec::CrateDef;
 use crate::logic::spot::{self, Spot, Wins};
 use crate::menus::Session;
@@ -123,7 +123,7 @@ impl Core {
         let wins = spot::read_wins(&storage.load(DataFile::Wins)?);
         let (ledger, broken) = Ledger::read(&storage.load(DataFile::Waiting)?);
         problems.extend(broken);
-        let (seals, broken) = seal::read(&storage.load(DataFile::Seals)?);
+        let (seals, broken) = Seals::read(&storage.load(DataFile::Seals)?);
         problems.extend(broken);
         Ok(Core {
             storage,
@@ -191,15 +191,22 @@ impl Core {
         format!("{}:{serial}", self.nonce)
     }
 
-    /// The secret the key items of a crate carry; made and saved at its first use.
+    /// The secret the key items of a crate carry; made and saved at its first use. `None` if
+    /// none may be made because the file of secrets is damaged.
     #[must_use]
-    pub fn seal(&self, crate_id: &str) -> String {
-        if let Some(secret) = self.data().seals.get(crate_id) {
-            return secret.clone();
+    pub fn seal(&self, crate_id: &str) -> Option<String> {
+        let issued = self.data().seals.issue(crate_id);
+        match issued {
+            Issue::Known(secret) => Some(secret),
+            Issue::Made(secret) => {
+                self.save(DataFile::Seals);
+                soulshale_plugin::info!(
+                    "made a new key secret for crate {crate_id}: key items handed out with an earlier one do not work"
+                );
+                Some(secret)
+            }
+            Issue::Refused => None,
         }
-        let secret = self.data().seals.entry(crate_id.to_owned()).or_insert_with(seal::fresh).clone();
-        self.save(DataFile::Seals);
-        secret
     }
 
     /// Saves a data file from the current data.
@@ -209,7 +216,7 @@ impl Core {
             DataFile::Locations => spot::write_spots(&data.spots),
             DataFile::Wins => spot::write_wins(&data.wins),
             DataFile::Waiting => data.ledger.write(),
-            DataFile::Seals => seal::write(&data.seals),
+            DataFile::Seals => data.seals.write(),
         };
         // Queued while the data is locked, so that an older content never overtakes a newer.
         self.storage.save(file, text);

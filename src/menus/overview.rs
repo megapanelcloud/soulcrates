@@ -105,7 +105,7 @@ pub fn click(
     match open::keys_for(core, ctx, player, def, Via::Remote)? {
         (_, have) if have >= def.keys_per_open => open::open(core, ctx, player, crate_id, Via::Remote),
         (_, have) => {
-            open::lacking(&catalog, ctx, player, def, def.keys_per_open, have)?;
+            open::lacking(core, ctx, player, def, def.keys_per_open, have)?;
             Player::new(player).action_bar(catalog.lang.text(
                 player,
                 "menu-need-key",

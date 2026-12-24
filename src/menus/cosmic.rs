@@ -78,7 +78,7 @@ pub fn pick(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: 
     let catalog = core.catalog();
     let (_, have) = open::keys_for(core, ctx, player, def, via)?;
     if have < def.keys_per_open {
-        return open::lacking(&catalog, ctx, player, def, def.keys_per_open, have);
+        return open::lacking(core, ctx, player, def, def.keys_per_open, have);
     }
     let title = catalog.lang.text(player, "cosmic-title", &[("picks", &picks(def).to_string())]);
     let mut menu = Menu::chest(4, title);

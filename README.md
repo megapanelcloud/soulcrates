@@ -5,7 +5,7 @@ animated openings, previews with the real chances, virtual and item keys, and li
 native plugin written in Rust, and a port of the idea and feature set of
 [CrazyCrates](https://github.com/Crazy-Crew/CrazyCrates) by CrazyCrew (MIT).
 
-**Version 0.1.1**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API
+**Version 0.1.2**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API
 `1.0`), also tested on `0.1.0-beta.39`.
 
 <img src="docs/images/icon.png" width="96" alt="MegaPanel logo">
@@ -90,7 +90,8 @@ Players may send their virtual keys to each other, and so also between their own
 `soulcrates.transfer` if keys should stay with whoever got them.
 
 SoulCrates does not check whether another plugin hides (vanishes) a player: such a player can
-still be sent keys by name, and a rare win of theirs is still announced.
+still be sent keys by name, and a rare win of theirs is still announced. Soulshale can answer who
+sees whom from `0.1.0-beta.39` on; SoulCrates does not ask yet.
 
 ## Placeholders
 
@@ -121,7 +122,10 @@ items) are written by the plugin. Virtual keys, openings and owed prizes are par
 saved data.
 
 Keep `key-secrets.txt` private and back it up with the server: without it, the key items players
-hold no longer open anything. Key items of one server do not work on another.
+hold no longer open anything, and the players are told so. Key items of one server do not work on
+another. If a line of the file cannot be read, the plugin leaves the file as it is, says so in the
+log and gives virtual keys for the crates without a readable secret until the file is repaired and
+the server restarted.
 
 ## Keys and prizes are safe
 

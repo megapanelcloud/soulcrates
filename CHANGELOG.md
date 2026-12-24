@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Fixed: an unreadable line in `key-secrets.txt` was lost when the file was next saved, which made
+  the key items of that crate worthless for good. The file is now left as it is.
+- A player with a key item that is no longer valid is told so, instead of "you have 0".
+- A new key secret is noted in the server log, without the secret.
+- Key items that cannot be made now say so, instead of "your inventory is full".
+
 ## 0.1.1
 
 - Fixed: opening a chest, a crafting table or another menu during an animation let the animation

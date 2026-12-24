@@ -248,7 +248,7 @@ pub fn perform(
     if let Some((_, have)) = purse {
         let need = def.keys_per_open.saturating_mul(openings);
         if have < need {
-            lacking(&catalog, ctx, player, def, need, have)?;
+            lacking(core, ctx, player, def, need, have)?;
             return Ok(None);
         }
     }
@@ -325,16 +325,10 @@ fn pay(
     Ok(Some(pending))
 }
 
-/// Tells a player that keys are missing.
-pub fn lacking(
-    catalog: &Catalog,
-    ctx: &Ctx<'_>,
-    player: Uuid,
-    def: &CrateDef,
-    need: u32,
-    have: u32,
-) -> Result<()> {
-    deliver::sound(ctx, catalog, player, "minecraft:entity.villager.no", 1.0);
+/// Tells a player that keys are missing, or that the ones carried are not valid.
+pub fn lacking(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, need: u32, have: u32) -> Result<()> {
+    let catalog = core.catalog();
+    deliver::sound(ctx, &catalog, player, "minecraft:entity.villager.no", 1.0);
     let (need, have) = (need.to_string(), have.to_string());
     let values = [
         ("need", need.as_str()),
@@ -342,5 +336,6 @@ pub fn lacking(
         ("key", crate::game::keys::key_name(def)),
         ("crate", def.name.as_str()),
     ];
-    refuse(catalog, player, "no-key", &values)
+    let invalid = wallet::invalid_keys(core, ctx, player, &def.id)?;
+    refuse(&catalog, player, if invalid { "key-invalid" } else { "no-key" }, &values)
 }

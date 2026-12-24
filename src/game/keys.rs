@@ -25,8 +25,13 @@ fn add(
     kind: Kind,
     amount: u32,
 ) -> Result<&'static str> {
+    let mut instead = "received-virtual";
     if kind == Kind::Physical && wallet::alive(ctx, player) {
-        match items::keys(def, amount, &core.seal(&def.id)) {
+        let built = core
+            .seal(&def.id)
+            .ok_or_else(|| Error::msg("key-secrets.txt is damaged"))
+            .and_then(|secret| items::keys(def, amount, &secret));
+        match built {
             Ok(stacks) if wallet::free_slots(ctx, player)? >= stacks.len() => {
                 for stack in &stacks {
                     ctx.player(player).give(stack)?;
@@ -34,12 +39,15 @@ fn add(
                 return Ok("received");
             }
             Ok(_) => {}
-            Err(e) => soulshale_plugin::warn!("no key item for {}, giving virtual keys: {e}", def.id),
+            Err(e) => {
+                soulshale_plugin::warn!("no key item for {}, giving virtual keys: {e}", def.id);
+                instead = "received-no-item";
+            }
         }
     }
     let balance = wallet::balance(ctx, player, &def.id)?;
     wallet::set_balance(core, ctx, player, &def.id, balance.saturating_add(i64::from(amount)))?;
-    Ok(if kind == Kind::Physical { "received-virtual" } else { "received" })
+    Ok(if kind == Kind::Physical { instead } else { "received" })
 }
 
 fn tell(core: &Core, player: Uuid, def: &CrateDef, message: &str, amount: u32) -> Result<()> {
