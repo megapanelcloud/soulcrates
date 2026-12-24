@@ -102,9 +102,9 @@ pub fn click(
     };
     // Kept in the menu when there is nothing to open with.
     match open::keys_for(ctx, player, def, Via::Remote)? {
-        Some((_, have)) if have >= def.keys_per_open => open::open(core, ctx, player, crate_id, Via::Remote),
-        have => {
-            open::lacking(&catalog, ctx, player, def, def.keys_per_open, have.map_or(0, |h| h.1))?;
+        (_, have) if have >= def.keys_per_open => open::open(core, ctx, player, crate_id, Via::Remote),
+        (_, have) => {
+            open::lacking(&catalog, ctx, player, def, def.keys_per_open, have)?;
             Player::new(player).action_bar(catalog.lang.text(
                 player,
                 "menu-need-key",

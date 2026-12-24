@@ -10,10 +10,12 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{BlockPos, ItemStack, Player, Uuid, scheduler};
 
 use crate::game::{deliver, items, wallet};
+use crate::logic::booking::{self, Purse};
 use crate::logic::draw::{self, Entry};
 use crate::logic::pending::{Pending, Won};
 use crate::logic::rarity;
 use crate::logic::spec::{Animation, CrateDef, Prize};
+use crate::logic::spot::Wins;
 use crate::logic::text::{is_safe_name, title_case};
 use crate::menus;
 use crate::state::{Catalog, Core, id, lock};
@@ -100,8 +102,8 @@ pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, via: 
         && matches!(via, Via::Block(_))
         && ctx.player(player).state()?.flags & player_flag::SNEAKING != 0
     {
-        let have = keys_for(ctx, player, &def, via)?.map_or(0, |(_, have)| have);
-        openings = (have / def.keys_per_open).clamp(1, def.mass_open);
+        let (_, have) = keys_for(ctx, player, &def, via)?;
+        openings = booking::openings(have, def.keys_per_open, def.mass_open);
     }
     let draws = if def.animation == Animation::Cosmic { def.picks } else { openings };
     let Some(pending) = perform(core, ctx, player, &def, Request { via, draws, openings })? else {
@@ -133,26 +135,11 @@ fn present(
     }
 }
 
-/// Which keys pay, and how many the player has of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purse {
-    /// Key items.
-    Items,
-    /// The balance.
-    Virtual,
-}
-
-/// The keys that would pay an opening: the preferred kind if it is enough, else the other one,
-/// else the fuller one.
-pub fn keys_for(ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<Option<(Purse, u32)>> {
+/// The keys that would pay an opening.
+pub fn keys_for(ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<(Purse, u32)> {
     let items = wallet::physical(ctx, player, &def.id)?;
     let balance = u32::try_from(wallet::balance(ctx, player, &def.id)?).unwrap_or(u32::MAX);
-    let mut order = [(Purse::Items, items), (Purse::Virtual, balance)];
-    if !matches!(via, Via::Block(_)) {
-        order.reverse();
-    }
-    let enough = order.iter().find(|(_, have)| *have >= def.keys_per_open);
-    Ok(enough.or_else(|| order.iter().max_by_key(|(_, have)| *have)).copied())
+    Ok(booking::purse(items, balance, matches!(via, Via::Block(_)), def.keys_per_open))
 }
 
 /// How much is asked for.
@@ -166,41 +153,36 @@ pub struct Request {
     pub openings: u32,
 }
 
-/// The draw's view of every prize for this player.
-pub fn entries(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Result<Vec<Entry>> {
+/// The draw's view of every prize for this player, with how often it already won each.
+pub fn entries(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Result<(Vec<Entry>, Vec<u32>)> {
     let subject = Player::new(player);
     let safe_name = is_safe_name(&subject.name()?);
     let mut out = Vec::with_capacity(def.prizes.len());
+    let mut player_won = Vec::with_capacity(def.prizes.len());
     for prize in &def.prizes {
         let mut blocked = !prize.commands.is_empty() && !safe_name;
         if let Some(node) = &prize.blocked_permission {
             blocked |= subject.has_permission(node)?;
         }
-        let mut left = None;
-        if prize.limit_player > 0 {
-            let won = wallet::won(ctx, player, &def.id, &prize.id)?;
-            left = Some(prize.limit_player.saturating_sub(won));
-        }
-        out.push(Entry { weight: prize.weight, left, blocked });
+        out.push(Entry { weight: prize.weight, left: None, blocked });
+        let limited = prize.limit_player > 0;
+        player_won.push(if limited { wallet::won(ctx, player, &def.id, &prize.id)? } else { 0 });
     }
-    apply_server_limits(&core.data().wins, def, &mut out);
-    Ok(out)
+    apply_limits(&core.data().wins, def, &mut out, &player_won);
+    Ok((out, player_won))
 }
 
-fn apply_server_limits(wins: &crate::logic::spot::Wins, def: &CrateDef, entries: &mut [Entry]) {
-    for (prize, entry) in def.prizes.iter().zip(entries) {
-        if prize.limit_server > 0 {
-            let won = wins.get(&(def.id.clone(), prize.id.clone())).copied().unwrap_or(0);
-            let left = prize.limit_server.saturating_sub(won);
-            entry.left = Some(entry.left.map_or(left, |l| l.min(left)));
-        }
+fn apply_limits(wins: &Wins, def: &CrateDef, entries: &mut [Entry], player_won: &[u32]) {
+    for ((prize, entry), won) in def.prizes.iter().zip(entries).zip(player_won) {
+        let everyone = wins.get(&(def.id.clone(), prize.id.clone())).copied().unwrap_or(0);
+        entry.left = booking::left(prize.limit_player, *won, prize.limit_server, everyone);
     }
 }
 
 /// Draws and counts server-limited wins in one step, so two players never win the last one.
-fn reserve(core: &Core, def: &CrateDef, entries: &mut [Entry], draws: u32) -> Vec<usize> {
+fn reserve(core: &Core, def: &CrateDef, entries: &mut [Entry], player_won: &[u32], draws: u32) -> Vec<usize> {
     let mut data = core.data();
-    apply_server_limits(&data.wins, def, entries);
+    apply_limits(&data.wins, def, entries, player_won);
     let drawn = core.random(|rng| draw::draw(entries, draws, || rng.unit()));
     for prize in drawn.iter().filter_map(|i| def.prizes.get(*i)) {
         if prize.limit_server > 0 {
@@ -218,22 +200,6 @@ fn release(core: &Core, def: &CrateDef, drawn: &[usize]) {
             *count = count.saturating_sub(1);
         }
     }
-}
-
-/// Fills `%player%` and `{random:low-high}` into a command.
-fn command(core: &Core, line: &str, player: &str) -> String {
-    let mut line = line.replace("%player%", player);
-    while let Some(start) = line.find("{random:") {
-        let Some(end) = line[start..].find('}').map(|i| i + start) else {
-            break;
-        };
-        let range = line[start + 8..end].split_once('-');
-        let range = range.and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)));
-        let (low, high) = range.unwrap_or((1, 1));
-        let value = core.random(|rng| rng.between(low, high));
-        line.replace_range(start..=end, &value.to_string());
-    }
-    line
 }
 
 /// A prize's name in the colour of its rarity, unless it brings its own.
@@ -264,7 +230,11 @@ fn won(core: &Core, catalog: &Catalog, prize: &Prize, player: &str) -> Result<Wo
         rarity: prize.rarity.clone(),
         announce: prize.announce.unwrap_or_else(|| rarity.is_some_and(|r| r.announce)),
         items: stacks.iter().map(ItemStack::to_nbt).collect::<Result<_>>()?,
-        commands: prize.commands.iter().map(|c| command(core, c, player)).collect(),
+        commands: prize
+            .commands
+            .iter()
+            .map(|c| booking::command(c, player, |low, high| core.random(|rng| rng.between(low, high))))
+            .collect(),
     })
 }
 
@@ -278,7 +248,8 @@ pub fn perform(
 ) -> Result<Option<Pending>> {
     let catalog = core.catalog();
     let Request { via, mut draws, mut openings } = request;
-    let purse = if matches!(via, Via::Free) { None } else { keys_for(ctx, player, def, via)? };
+    let free = matches!(via, Via::Free);
+    let purse = if free { None } else { Some(keys_for(ctx, player, def, via)?) };
     if let Some((_, have)) = purse {
         let need = def.keys_per_open.saturating_mul(openings);
         if have < need {
@@ -291,8 +262,8 @@ pub fn perform(
         refuse(&catalog, player, "no-free-slots", &[("slots", &needed.to_string())])?;
         return Ok(None);
     }
-    let mut entries = entries(core, ctx, player, def)?;
-    let drawn = reserve(core, def, &mut entries, draws);
+    let (mut entries, player_won) = entries(core, ctx, player, def)?;
+    let drawn = reserve(core, def, &mut entries, &player_won, draws);
     let short = u32::try_from(drawn.len()).unwrap_or(0);
     if openings > 1 && short < openings {
         (openings, draws) = (short, short);

@@ -155,7 +155,7 @@ pub fn spin(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, pendi
         return deliver::deliver(core, ctx, player, true).map(drop);
     };
     // What rolls past follows the weights of the prizes this player can still win.
-    let mut entries: Vec<Entry> = open::entries(core, ctx, player, &def)?;
+    let mut entries: Vec<Entry> = open::entries(core, ctx, player, &def)?.0;
     if let Some(entry) = entries.get_mut(winner) {
         entry.left = None;
     }

@@ -76,7 +76,7 @@ fn confirm(viewer: Uuid, catalog: &Catalog, def: &CrateDef, picked: usize) -> Re
 /// Opens the picking menu for a player who has the keys.
 pub fn pick(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<()> {
     let catalog = core.catalog();
-    let have = open::keys_for(ctx, player, def, via)?.map_or(0, |(_, have)| have);
+    let (_, have) = open::keys_for(ctx, player, def, via)?;
     if have < def.keys_per_open {
         return open::lacking(&catalog, ctx, player, def, def.keys_per_open, have);
     }

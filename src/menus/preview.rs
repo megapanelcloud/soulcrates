@@ -71,7 +71,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
         return Ok(());
     };
     let lang = &catalog.lang;
-    let entries = open::entries(core, ctx, player, def)?;
+    let entries = open::entries(core, ctx, player, def)?.0;
     let chances = draw::chances(&entries);
     let order = order(&catalog, def);
     let pages = order.len().div_ceil(PER_PAGE).max(1);
@@ -109,7 +109,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
         };
         menu = menu.set(slot, stack);
     }
-    let have = open::keys_for(ctx, player, def, Via::Remote)?.map_or(0, |(_, have)| have);
+    let (_, have) = open::keys_for(ctx, player, def, Via::Remote)?;
     let values = [("need", def.keys_per_open.to_string()), ("have", have.to_string())];
     let cost = lang.raw("preview-open-lore", &[("need", &values[0].1), ("have", &values[1].1)]);
     let open_name = lang.raw("preview-open", &[]);

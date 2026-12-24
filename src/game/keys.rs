@@ -8,6 +8,7 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Player, Uuid, raw};
 
 use crate::game::{items, wallet};
+use crate::logic::booking;
 use crate::logic::ledger::Kind;
 use crate::logic::spec::CrateDef;
 use crate::state::{Core, id};
@@ -59,7 +60,7 @@ pub fn take(
     amount: u32,
 ) -> Result<u32> {
     let have = count(ctx, player, crate_id, kind)?;
-    let taken = u32::try_from(have.min(i64::from(amount))).unwrap_or(0);
+    let taken = booking::takeable(have, amount);
     match kind {
         Kind::Virtual => wallet::set_balance(core, ctx, player, crate_id, have - i64::from(taken))?,
         Kind::Physical => {
