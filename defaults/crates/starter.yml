@@ -1,0 +1,55 @@
+# A crate is one file in this folder; the file name is its id (a-z, 0-9, '-', '_').
+# Every key of this file is explained in docs/CRATES.md.
+
+name: "<#6ee7a0><bold>Starter Crate</bold></#6ee7a0>"
+# How it opens: csgo, roulette, wheel, wonder, quick or cosmic.
+animation: roulette
+# Icon and place in the /crates menu.
+icon: chest
+slot: 10
+description:
+  - "<gray>Supplies for your first days."
+# The key item. Players can also hold virtual keys.
+key:
+  material: tripwire_hook
+  name: "<#6ee7a0><bold>Starter Key</bold></#6ee7a0>"
+  lore:
+    - "<gray>Right-click a Starter Crate with it."
+  glint: true
+# Floating text above the crate's blocks.
+hologram:
+  lines:
+    - "{crate}"
+    - "<gray>Right-click <white>open</white> · Left-click <white>prizes</white>"
+prizes:
+  bread:
+    weight: 30
+    items:
+      - {material: bread, amount: 16}
+  torches:
+    weight: 25
+    items:
+      - {material: torch, amount: 32}
+  logs:
+    weight: 20
+    items:
+      - {material: oak_log, amount: 32}
+  iron:
+    weight: 15
+    rarity: uncommon
+    items:
+      - {material: iron_ingot, amount: 12}
+  iron_tools:
+    name: "<#6ee7a0>Iron Tool Set"
+    weight: 7
+    rarity: rare
+    icon: iron_pickaxe
+    items:
+      - {material: iron_pickaxe, enchantments: {unbreaking: 1}}
+      - {material: iron_axe, enchantments: {unbreaking: 1}}
+      - {material: iron_shovel, enchantments: {unbreaking: 1}}
+  diamonds:
+    weight: 3
+    rarity: epic
+    items:
+      - {material: diamond, amount: 3}

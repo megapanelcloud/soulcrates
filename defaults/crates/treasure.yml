@@ -1,0 +1,61 @@
+name: "<#5ad1e6><bold>Treasure Crate</bold></#5ad1e6>"
+animation: wonder
+icon: heart_of_the_sea
+slot: 14
+description:
+  - "<gray>Pulled up from a sunken ship."
+key:
+  material: tripwire_hook
+  name: "<#5ad1e6><bold>Treasure Key</bold></#5ad1e6>"
+  lore:
+    - "<gray>Right-click a Treasure Crate with it."
+  glint: true
+hologram:
+  lines:
+    - "{crate}"
+    - "<gray>Right-click <white>open</white> · Left-click <white>prizes</white>"
+prizes:
+  cod:
+    weight: 26
+    items:
+      - {material: cooked_cod, amount: 16}
+  prismarine:
+    weight: 22
+    items:
+      - {material: prismarine, amount: 32}
+  gold:
+    weight: 18
+    rarity: uncommon
+    items:
+      - {material: gold_ingot, amount: 10}
+  lanterns:
+    weight: 14
+    rarity: uncommon
+    items:
+      - {material: sea_lantern, amount: 8}
+  shells:
+    weight: 10
+    rarity: rare
+    items:
+      - {material: nautilus_shell, amount: 4}
+  rod:
+    name: "<#5ab8ff>Angler's Rod"
+    weight: 7
+    rarity: rare
+    items:
+      - material: fishing_rod
+        name: "<#5ab8ff>Angler's Rod"
+        enchantments: {lure: 3, luck_of_the_sea: 3, unbreaking: 3}
+  heart:
+    weight: 2.5
+    rarity: epic
+    items:
+      - heart_of_the_sea
+  trident:
+    name: "<#fbbf24>Captain's Trident"
+    weight: 0.5
+    rarity: legendary
+    items:
+      - material: trident
+        name: "<#fbbf24><bold>Captain's Trident"
+        enchantments: {loyalty: 3, impaling: 5, unbreaking: 3, mending: 1}

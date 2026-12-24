@@ -1,0 +1,3 @@
+//! SoulCrates.
+
+pub mod logic;

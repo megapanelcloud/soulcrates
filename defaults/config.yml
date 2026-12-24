@@ -1,0 +1,49 @@
+# SoulCrates settings. Crates are the files in crates/, texts are in lang/.
+config-version: 1
+
+# The language of all messages and menus: en_us or de_de (or your own file in lang/).
+language: en_us
+
+# Sounds and particles while crates open.
+sounds: true
+particles: true
+
+# Floating text above crate blocks.
+holograms: true
+
+# Tell everybody about wins of a rarity with "announce: true" (or a prize with "announce: true").
+announce-wins: true
+
+# Rarities style prizes, from the most common to the rarest. How often a prize drops is set by
+# its "weight" in the crate file, not by its rarity.
+#   color: a colour name or "#rrggbb"
+#   pane:  the glass pane that marks it
+#   sound: played when it is won
+rarities:
+  common:
+    name: Common
+    color: "#c3cad5"
+    pane: light_gray_stained_glass_pane
+    sound: entity.experience_orb.pickup
+  uncommon:
+    name: Uncommon
+    color: "#6ee7a0"
+    pane: lime_stained_glass_pane
+    sound: entity.experience_orb.pickup
+  rare:
+    name: Rare
+    color: "#5ab8ff"
+    pane: light_blue_stained_glass_pane
+    sound: entity.player.levelup
+  epic:
+    name: Epic
+    color: "#c084fc"
+    pane: purple_stained_glass_pane
+    sound: entity.player.levelup
+    announce: true
+  legendary:
+    name: Legendary
+    color: "#fbbf24"
+    pane: orange_stained_glass_pane
+    sound: ui.toast.challenge_complete
+    announce: true

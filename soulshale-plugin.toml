@@ -1,0 +1,6 @@
+#:schema https://soulshale.org/schemas/soulshale-plugin-1.json
+format = 1
+name = "SoulCrates"
+description = "Crates with keys and prizes for Soulshale: set up crates that players open with keys to win prizes. A native port of CrazyCrates."
+image = "docs/images/icon.png"
+category = "gameplay"

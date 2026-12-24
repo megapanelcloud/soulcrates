@@ -1,0 +1,65 @@
+name: "<#ffd166><bold>Vote Crate</bold></#ffd166>"
+animation: csgo
+icon: emerald
+slot: 11
+description:
+  - "<gray>A thank-you for voting for the server."
+key:
+  material: tripwire_hook
+  name: "<#ffd166><bold>Vote Key</bold></#ffd166>"
+  lore:
+    - "<gray>Right-click a Vote Crate with it."
+  glint: true
+hologram:
+  lines:
+    - "{crate}"
+    - "<gray>Right-click <white>open</white> · Left-click <white>prizes</white>"
+prizes:
+  cookies:
+    weight: 24
+    items:
+      - {material: cookie, amount: 24}
+  arrows:
+    weight: 20
+    items:
+      - {material: arrow, amount: 48}
+  experience:
+    name: "<#c3cad5>200 Experience"
+    icon: experience_bottle
+    weight: 18
+    commands:
+      - "experience add %player% 200 points"
+  emeralds:
+    weight: 14
+    rarity: uncommon
+    items:
+      - {material: emerald, amount: 8}
+  golden_carrots:
+    weight: 10
+    rarity: uncommon
+    items:
+      - {material: golden_carrot, amount: 16}
+  name_tag:
+    weight: 6
+    rarity: rare
+    items:
+      - name_tag
+      - {material: lead, amount: 2}
+  diamonds:
+    weight: 5
+    rarity: rare
+    items:
+      - {material: diamond, amount: 5}
+  mending:
+    name: "<#c084fc>Mending Book"
+    weight: 2.5
+    rarity: epic
+    items:
+      - material: enchanted_book
+        components:
+          stored_enchantments: '{"minecraft:mending": 1}'
+  totem:
+    weight: 0.5
+    rarity: legendary
+    items:
+      - totem_of_undying

@@ -1,0 +1,47 @@
+name: "<#ff6f91><bold>Quick Crate</bold></#ff6f91>"
+# No menu: the prize jumps out of the crate. Sneak to use several keys at once.
+animation: quick
+mass-open: 10
+icon: firework_rocket
+slot: 12
+description:
+  - "<gray>No waiting. Sneak to open up to 10."
+key:
+  material: tripwire_hook
+  name: "<#ff6f91><bold>Quick Key</bold></#ff6f91>"
+  lore:
+    - "<gray>Right-click a Quick Crate with it."
+    - "<gray>Sneak to use up to 10 at once."
+  glint: true
+hologram:
+  lines:
+    - "{crate}"
+    - "<gray>Sneak to open <white>10</white>"
+prizes:
+  coal:
+    weight: 30
+    items:
+      - {material: coal, amount: 16}
+  glass:
+    weight: 25
+    items:
+      - {material: glass, amount: 24}
+  bottles:
+    weight: 20
+    items:
+      - {material: experience_bottle, amount: 8}
+  redstone:
+    weight: 14
+    rarity: uncommon
+    items:
+      - {material: redstone, amount: 24}
+  gunpowder:
+    weight: 8
+    rarity: rare
+    items:
+      - {material: gunpowder, amount: 12}
+  saddle:
+    weight: 3
+    rarity: epic
+    items:
+      - saddle

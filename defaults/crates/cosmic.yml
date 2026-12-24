@@ -1,0 +1,59 @@
+name: "<gradient:#ff9ad5:#9ad0ff><bold>Cosmic Crate</bold></gradient>"
+animation: cosmic
+icon: ender_chest
+slot: 16
+# The boxes a player picks; each gives one prize.
+picks: 3
+description:
+  - "<gray>Pick three boxes among the stars."
+key:
+  material: tripwire_hook
+  name: "<gradient:#ff9ad5:#9ad0ff><bold>Cosmic Key</bold></gradient>"
+  lore:
+    - "<gray>Right-click a Cosmic Crate with it."
+  glint: true
+hologram:
+  lines:
+    - "{crate}"
+    - "<gray>Right-click <white>open</white> · Left-click <white>prizes</white>"
+prizes:
+  chorus:
+    weight: 28
+    items:
+      - {material: chorus_fruit, amount: 16}
+  pearls:
+    weight: 24
+    items:
+      - {material: ender_pearl, amount: 6}
+  end_stone:
+    weight: 18
+    items:
+      - {material: purpur_block, amount: 32}
+  rockets:
+    weight: 12
+    rarity: uncommon
+    items:
+      - {material: firework_rocket, amount: 32}
+  breath:
+    weight: 8
+    rarity: rare
+    items:
+      - {material: dragon_breath, amount: 6}
+  shulker:
+    weight: 6
+    rarity: rare
+    items:
+      - {material: shulker_shell, amount: 2}
+  crystal:
+    weight: 3
+    rarity: epic
+    items:
+      - end_crystal
+      - {material: diamond_block, amount: 2}
+  elytra:
+    weight: 1
+    rarity: legendary
+    # Each player can win it once.
+    limit-player: 1
+    items:
+      - elytra

@@ -1,0 +1,60 @@
+name: "<#ff8a65><bold>Ancient Crate</bold></#ff8a65>"
+animation: wheel
+icon: ancient_debris
+slot: 15
+description:
+  - "<gray>Relics from deep below."
+key:
+  material: tripwire_hook
+  name: "<#ff8a65><bold>Ancient Key</bold></#ff8a65>"
+  lore:
+    - "<gray>Right-click an Ancient Crate with it."
+  glint: true
+hologram:
+  lines:
+    - "{crate}"
+    - "<gray>Right-click <white>open</white> · Left-click <white>prizes</white>"
+prizes:
+  quartz:
+    weight: 25
+    items:
+      - {material: quartz, amount: 32}
+  blackstone:
+    weight: 20
+    items:
+      - {material: gilded_blackstone, amount: 8}
+  obsidian:
+    weight: 18
+    rarity: uncommon
+    items:
+      - {material: obsidian, amount: 12}
+  gold_apples:
+    weight: 14
+    rarity: uncommon
+    items:
+      - {material: golden_apple, amount: 3}
+  diamonds:
+    weight: 12
+    rarity: rare
+    items:
+      - {material: diamond, amount: 8}
+  debris:
+    weight: 7
+    rarity: epic
+    items:
+      - {material: ancient_debris, amount: 2}
+  pickaxe:
+    name: "<#c084fc>Excavator"
+    weight: 3
+    rarity: epic
+    items:
+      - material: diamond_pickaxe
+        name: "<#c084fc><bold>Excavator"
+        enchantments: {efficiency: 5, fortune: 3, unbreaking: 3}
+  notch_apple:
+    weight: 1
+    rarity: legendary
+    # At most this often on the whole server.
+    limit-server: 10
+    items:
+      - enchanted_golden_apple

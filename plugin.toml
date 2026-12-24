@@ -1,0 +1,11 @@
+id = "soulcrates"
+name = "SoulCrates"
+version = "0.1.0"
+api = "1.0"
+library = "soulcrates"
+threading = "concurrent"
+sleep-safe = true
+soft-depends = ["soulshale-placeholders"]
+uses = ["files"]
+description = "Crates that players open with keys to win prizes: animated opening menus, previews with chances, holograms."
+authors = ["MegaPanel", "CrazyCrew (original CrazyCrates)"]
