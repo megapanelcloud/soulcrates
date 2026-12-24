@@ -5,11 +5,14 @@ animated openings, previews with the real chances, virtual and item keys, and li
 native plugin written in Rust, and a port of the idea and feature set of
 [CrazyCrates](https://github.com/Crazy-Crew/CrazyCrates) by CrazyCrew (MIT).
 
-**Version 0.1.0**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API `1.0`).
+**Version 0.1.1**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API
+`1.0`), also tested on `0.1.0-beta.39`.
 
 <img src="docs/images/icon.png" width="96" alt="MegaPanel logo">
 
 ![Six crate blocks with floating names](docs/images/crates.png)
+
+*Six crate blocks with their floating names.*
 
 > [!TIP]
 > **Need a Minecraft server?** Host your Soulshale server at [MegaPanel](https://megapanel.cloud/): free Soulshale package, plugins, console and backups in one panel.
@@ -22,10 +25,7 @@ native plugin written in Rust, and a port of the idea and feature set of
 
 ![The title and chat message after winning](docs/images/win.png)
 
-The pictures show a Soulshale `0.1.0-beta.38` server with the default files, taken with
-[minecraft-web-client](https://github.com/zardoy/minecraft-web-client), a browser client that
-draws menus and floating texts itself. The official client looks a little different; the web
-client, for example, leaves out the last line of the floating text above a crate.
+*Title and chat message after a win.*
 
 ## Features
 
@@ -33,8 +33,8 @@ client, for example, leaves out the last line of the floating text above a crate
   `wonder` (a menu that empties until one prize is left), `cosmic` (pick boxes) and `quick`
   (no menu, sneak for several at once).
 - Crate blocks with floating texts: right-click opens, left-click shows the prizes.
-- Virtual keys (a balance) and physical keys (items). Keys are recognised by data only plugins
-  can write: a renamed item is never a key.
+- Virtual keys (a balance) and physical keys (items). A key item carries a random secret of this
+  server for its crate, so a renamed item or made-up item data is never a key.
 - Previews show each prize's chance, worked out from the same weights as the draw.
 - Items with enchantments, names and lore, player heads and any item component; console commands
   as prizes.
@@ -56,6 +56,10 @@ Optional: a permission plugin such as `soulshale-perms`, and
 
 To remove a crate block, sneak and break it in creative mode, or look at it and run
 `/crates unset`.
+
+> [!IMPORTANT]
+> **Creative mode can copy keys.** A player in creative mode can duplicate any item, a real key
+> included. Keep creative mode away from players who must not get keys for free.
 
 ## Commands and permissions
 
@@ -85,7 +89,7 @@ To remove a crate block, sneak and break it in creative mode, or look at it and 
 Players may send their virtual keys to each other, and so also between their own accounts. Deny
 `soulcrates.transfer` if keys should stay with whoever got them.
 
-Soulshale has no way to ask whether another plugin hides (vanishes) a player: such a player can
+SoulCrates does not check whether another plugin hides (vanishes) a player: such a player can
 still be sent keys by name, and a rare win of theirs is still announced.
 
 ## Placeholders
@@ -111,18 +115,29 @@ They answer for online players.
 | `crates/<id>.yml` | One crate each, see [docs/CRATES.md](docs/CRATES.md) |
 | `lang/<language>.yml` | All messages and menu texts in [MiniMessage](https://docs.advntr.dev/minimessage/format.html) |
 
-`locations.txt` (crate blocks), `wins.txt` (wins of prizes limited for the server) and
-`keys-waiting.txt` (keys for offline players) are written by the plugin. Keys, openings and owed
-prizes are part of each player's saved data.
+`locations.txt` (crate blocks), `wins.txt` (wins of prizes limited for the server),
+`keys-waiting.txt` (keys for offline players) and `key-secrets.txt` (the secret on each crate's key
+items) are written by the plugin. Virtual keys, openings and owed prizes are part of each player's
+saved data.
+
+Keep `key-secrets.txt` private and back it up with the server: without it, the key items players
+hold no longer open anything. Key items of one server do not work on another.
 
 ## Keys and prizes are safe
 
 The key is taken and the prize is decided and recorded in one step, in the same player file, before
-anything is shown. The animation only shows what is already decided. Closing the menu, leaving,
-dying, changing worlds, a reload or a restart lose nothing and double nothing; a prize that does
-not fit waits for `/crates claim`.
+anything is shown. The animation only shows what is already decided. Closing the menu, opening
+another one, leaving, dying, changing worlds, a reload or a restart skip the show and leave the
+prize owed or hand it out, once.
 
-Two limits of this:
+- A prize that does not fit is handed out as far as there is room; the rest waits for
+  `/crates claim`. No other crate opens until it is taken.
+- Keys for an offline player arrive once, at their next join. Keys for a crate that cannot be
+  loaded then keep waiting.
+- If a crate's key item cannot be built (a mistake in its file), its physical keys are given as
+  virtual keys.
+
+The limits of this:
 
 - A server that is killed or crashes falls back to the last save of the player: the key and the
   prize are both as they were then. A prize with a server-wide limit may still count as won.
@@ -135,6 +150,9 @@ SoulCrates is written from scratch for Soulshale. Its files are not compatible w
 - Not built: the animations War, Casino, QuadCrate, FireCracker and CrateOnTheGo; re-rolling a
   prize; the in-game prize editor; database storage; migration of CrazyCrates data; starting keys;
   log files.
+- Commands not built: `give-random`, `mass-open` (sneaking at a `quick` crate opens several at
+  once), `open-others` (`forceopen` opens for another player for free), `preview-others` and
+  `teleport`.
 - Rarities only style prizes. The chance of a prize comes from its weight alone, also in cosmic
   crates.
 - There are no alternative prizes: a prize a player cannot win is left out, and the chances shown

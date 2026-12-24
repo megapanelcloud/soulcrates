@@ -133,7 +133,14 @@ pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
         }
         Ok(())
     })?;
-    // Water, a lost support and the like would break a skull or a button that is a crate.
+    // Water and lava would wash away a skull or a button that is a crate.
+    load.on::<event::BlockFluidFlow>().handle(|this, _, e| {
+        if spot(&this.core, e.world(), e.pos()).is_some() {
+            e.cancel();
+        }
+        Ok(())
+    })?;
+    // So would a lost support.
     load.on::<event::BlockDestroy>().handle(|this, _, e| {
         if spot(&this.core, e.world(), e.pos()).is_some() {
             e.cancel();
