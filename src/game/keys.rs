@@ -26,13 +26,13 @@ pub fn give(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, kind: Kind
             for stack in &stacks {
                 ctx.player(player).give(stack)?;
             }
-            return subject.send(catalog.lang.message("received", &values));
+            return subject.send(catalog.lang.message(player, "received", &values));
         }
     }
     let balance = wallet::balance(ctx, player, &def.id)?;
     wallet::set_balance(core, ctx, player, &def.id, balance.saturating_add(i64::from(amount)))?;
     let message = if kind == Kind::Physical { "received-virtual" } else { "received" };
-    subject.send(catalog.lang.message(message, &values))
+    subject.send(catalog.lang.message(player, message, &values))
 }
 
 /// The key's name for messages.
@@ -50,7 +50,14 @@ pub fn count(ctx: &Ctx<'_>, player: Uuid, crate_id: &str, kind: Kind) -> Result<
 }
 
 /// Takes up to `amount` keys; returns how many.
-pub fn take(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, kind: Kind, amount: u32) -> Result<u32> {
+pub fn take(
+    core: &Core,
+    ctx: &Ctx<'_>,
+    player: Uuid,
+    crate_id: &str,
+    kind: Kind,
+    amount: u32,
+) -> Result<u32> {
     let have = count(ctx, player, crate_id, kind)?;
     let taken = u32::try_from(have.min(i64::from(amount))).unwrap_or(0);
     match kind {
@@ -123,7 +130,7 @@ pub fn transfer(
     let theirs = wallet::balance(ctx, to, &def.id)?;
     wallet::set_balance(core, ctx, from, &def.id, have - i64::from(amount))?;
     // The sender is saved first: a crash in between loses keys rather than doubling them.
-    if let Err(e) = raw::players::save_live(ctx.raw(), from) {
+    if let Err(e) = raw::players::save_live(ctx, from) {
         soulshale_plugin::warn!("could not save a player after sending keys: {e}");
     }
     let added = theirs.saturating_add(i64::from(amount));

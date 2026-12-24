@@ -20,6 +20,7 @@ const HOLD: u64 = 60;
 
 /// Builds the stacks of cells.
 pub struct Painter {
+    viewer: Uuid,
     catalog: Arc<Catalog>,
     def: Arc<CrateDef>,
     win_pane: String,
@@ -28,12 +29,12 @@ pub struct Painter {
 impl Painter {
     /// A painter for a crate and the prizes won.
     #[must_use]
-    pub fn new(catalog: Arc<Catalog>, def: Arc<CrateDef>, pending: &Pending) -> Painter {
+    pub fn new(viewer: Uuid, catalog: Arc<Catalog>, def: Arc<CrateDef>, pending: &Pending) -> Painter {
         let rarities = &catalog.settings.rarities;
         let best = pending.won.iter().max_by_key(|w| rarity::rank(rarities, &w.rarity));
         let win_pane = best.and_then(|w| rarity::find(rarities, &w.rarity)).map(|r| r.pane.clone());
         let win_pane = win_pane.unwrap_or_else(|| "minecraft:lime_stained_glass_pane".to_owned());
-        Painter { catalog, def, win_pane }
+        Painter { viewer, catalog, def, win_pane }
     }
 
     /// The stack of a cell.
@@ -49,7 +50,7 @@ impl Painter {
                     .collect();
                 let mut icon = prize.icon.clone();
                 icon.amount = prize.items.first().map_or(1, |i| i.amount);
-                items::icon(&icon, &open::display_name(&self.catalog, prize), &lore)
+                items::icon(self.viewer, &icon, &open::display_name(&self.catalog, prize), &lore)
             }
             Cell::Pane(pane) => {
                 let material = match pane {
@@ -66,7 +67,7 @@ impl Painter {
             }
             Cell::Box => {
                 let name = self.catalog.lang.raw("cosmic-box", &[]);
-                items::icon(&ItemSpec::new("minecraft:ender_chest"), &name, &[])
+                items::icon(self.viewer, &ItemSpec::new("minecraft:ender_chest"), &name, &[])
             }
         }
     }
@@ -80,7 +81,7 @@ pub fn play(
     painter: Painter,
     timeline: Timeline,
 ) -> Result<()> {
-    let title = painter.catalog.lang.text("opening-title", &[("crate", &painter.def.name)]);
+    let title = painter.catalog.lang.text(player, "opening-title", &[("crate", &painter.def.name)]);
     let mut menu = Menu::chest(timeline.rows, title);
     // Slots the animation never touches stay framed.
     let used: Vec<u32> = timeline.first.iter().map(|(s, _)| *s).collect();
@@ -144,13 +145,7 @@ fn finish(core: &Arc<Core>, player: Uuid, serial: u64) -> Result<()> {
 }
 
 /// Starts the animation of a single prize.
-pub fn spin(
-    core: &Arc<Core>,
-    ctx: &Ctx<'_>,
-    player: Uuid,
-    def: &CrateDef,
-    pending: &Pending,
-) -> Result<()> {
+pub fn spin(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, pending: &Pending) -> Result<()> {
     let catalog = core.catalog();
     let Some(def) = catalog.find(&def.id).cloned() else {
         return Ok(());
@@ -173,5 +168,5 @@ pub fn spin(
             _ => anim::csgo(winner, &mut filler),
         }
     });
-    play(core, ctx, player, Painter::new(catalog, def, pending), timeline)
+    play(core, ctx, player, Painter::new(player, catalog, def, pending), timeline)
 }

@@ -2,8 +2,10 @@
 //! something else, so it is never lost by accident.
 
 use soulshale_plugin::abi::events::interact;
+use soulshale_plugin::abi::inventories::{Holder, holder};
+use soulshale_plugin::abi::item_stack;
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{Concurrent, ItemStack, Uuid, event, raw};
+use soulshale_plugin::{BlockPos, Concurrent, ItemStack, Uuid, WorldHandle, event, raw};
 
 use crate::SoulCrates;
 use crate::game::items;
@@ -16,6 +18,23 @@ fn is_key(item: &event::ItemRef<'_>) -> Result<bool> {
 fn key_in_menu(ctx: &Ctx<'_>, player: Uuid, slots: std::ops::Range<u32>) -> bool {
     let menu = ctx.player(player).menu();
     slots.into_iter().any(|slot| menu.slot(slot).is_ok_and(|s: ItemStack| items::key_of(&s).is_some()))
+}
+
+/// Whether a crafter block holds a key.
+fn key_in_crafter(ctx: &Ctx<'_>, world: WorldHandle, pos: BlockPos) -> Result<bool> {
+    let block = Holder {
+        size: soulshale_plugin::record_size::<Holder>(),
+        kind: holder::BLOCK_ENTITY,
+        entity: Uuid::NIL,
+        pos,
+        world,
+        container: 0,
+    };
+    let mut handles = [item_stack::EMPTY; 9];
+    raw::inventories::slots(ctx, &block, 0, &mut handles)?;
+    // Each handle is owned: dropping the stack releases it.
+    let stacks = handles.map(ItemStack::from_handle);
+    Ok(stacks.iter().any(|s| items::key_of(s).is_some()))
 }
 
 /// The input slots of a crafting menu: 3×3 at a table, 2×2 in the inventory.
@@ -89,9 +108,7 @@ pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
         Ok(())
     })?;
     load.on::<event::CrafterCraft>().handle(|_, ctx, e| {
-        let crafter = soulshale_plugin::World(e.world());
-        let _ = crafter;
-        if crate::events::keys::key_in_crafter(ctx, e.world(), e.pos())? {
+        if key_in_crafter(ctx, e.world(), e.pos())? {
             e.cancel();
         }
         Ok(())

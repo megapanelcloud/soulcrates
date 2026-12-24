@@ -6,6 +6,7 @@ pub mod ledger;
 pub mod pending;
 pub mod random;
 pub mod rarity;
+pub mod saved;
 pub mod spec;
 pub mod spot;
 pub mod text;

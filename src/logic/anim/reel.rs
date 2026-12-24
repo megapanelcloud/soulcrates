@@ -11,9 +11,7 @@ pub fn csgo(winner: usize, filler: &mut Filler<'_>) -> Timeline {
     if let Some(landing) = strip.get_mut(steps + 4) {
         *landing = winner;
     }
-    let row = |offset: usize| {
-        (0u32..9).zip(strip.iter().skip(offset)).map(|(i, p)| (9 + i, Cell::Prize(*p)))
-    };
+    let row = |offset: usize| (0u32..9).zip(strip.iter().skip(offset)).map(|(i, p)| (9 + i, Cell::Prize(*p)));
     let border = |pane| {
         (0u32..9).chain(18..27).map(move |slot| {
             let pane = if slot == 4 || slot == 22 { Pane::Pointer } else { pane };
@@ -92,10 +90,8 @@ pub fn wheel(winner: usize, filler: &mut Filler<'_>) -> Timeline {
             tick: Some(1.0),
         })
         .collect();
-    let mut win: Vec<(u32, Cell)> = (0..RING.len())
-        .filter(|i| *i != stop)
-        .map(|i| (RING[i], Cell::Pane(Pane::Dim)))
-        .collect();
+    let mut win: Vec<(u32, Cell)> =
+        (0..RING.len()).filter(|i| *i != stop).map(|i| (RING[i], Cell::Pane(Pane::Dim))).collect();
     win.push((RING[stop], Cell::Prize(winner)));
     win.extend([13u32, 21, 23, 31].map(|s| (s, Cell::Pane(Pane::Win))));
     frames.push(Frame { delay: 6, cells: win, tick: None });

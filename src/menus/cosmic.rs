@@ -34,19 +34,24 @@ fn picks(def: &CrateDef) -> u32 {
     def.picks.min(BOXES)
 }
 
-fn mystery(catalog: &Catalog) -> Result<ItemStack> {
+fn mystery(viewer: Uuid, catalog: &Catalog) -> Result<ItemStack> {
     let lang = &catalog.lang;
     items::icon(
+        viewer,
         &ItemSpec::new("minecraft:ender_chest"),
         &lang.raw("cosmic-box", &[]),
         &[lang.raw("cosmic-box-lore", &[])],
     )
 }
 
-fn chosen(catalog: &Catalog, number: usize) -> Result<ItemStack> {
+fn chosen(viewer: Uuid, catalog: &Catalog, number: usize) -> Result<ItemStack> {
     let lang = &catalog.lang;
-    let spec = ItemSpec { amount: u32::try_from(number).unwrap_or(1), ..ItemSpec::new("minecraft:lime_stained_glass") };
+    let spec = ItemSpec {
+        amount: u32::try_from(number).unwrap_or(1),
+        ..ItemSpec::new("minecraft:lime_stained_glass")
+    };
     items::icon(
+        viewer,
         &spec,
         &lang.raw("cosmic-picked", &[("number", &number.to_string())]),
         &[lang.raw("cosmic-picked-lore", &[])],
@@ -54,44 +59,38 @@ fn chosen(catalog: &Catalog, number: usize) -> Result<ItemStack> {
 }
 
 /// The confirm button, or what is still missing.
-fn confirm(catalog: &Catalog, def: &CrateDef, picked: usize) -> Result<ItemStack> {
+fn confirm(viewer: Uuid, catalog: &Catalog, def: &CrateDef, picked: usize) -> Result<ItemStack> {
     let lang = &catalog.lang;
     let left = (picks(def) as usize).saturating_sub(picked);
     if left > 0 {
         let name = lang.raw("cosmic-waiting", &[("left", &left.to_string())]);
-        return items::icon(&ItemSpec::new("minecraft:clock"), &name, &[]);
+        return items::icon(viewer, &ItemSpec::new("minecraft:clock"), &name, &[]);
     }
     let name = lang.raw("cosmic-confirm", &[("picks", &picks(def).to_string())]);
     let lore = lang.raw("cosmic-confirm-lore", &[("need", &def.keys_per_open.to_string())]);
     let mut spec = ItemSpec::new("minecraft:nether_star");
     spec.glint = true;
-    items::icon(&spec, &name, &[lore])
+    items::icon(viewer, &spec, &name, &[lore])
 }
 
 /// Opens the picking menu for a player who has the keys.
-pub fn pick(
-    core: &Arc<Core>,
-    ctx: &Ctx<'_>,
-    player: Uuid,
-    def: &CrateDef,
-    via: Via,
-) -> Result<()> {
+pub fn pick(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: Via) -> Result<()> {
     let catalog = core.catalog();
     let have = open::keys_for(ctx, player, def, via)?.map_or(0, |(_, have)| have);
     if have < def.keys_per_open {
         return open::lacking(&catalog, ctx, player, def, def.keys_per_open, have);
     }
-    let title = catalog.lang.text("cosmic-title", &[("picks", &picks(def).to_string())]);
+    let title = catalog.lang.text(player, "cosmic-title", &[("picks", &picks(def).to_string())]);
     let mut menu = Menu::chest(4, title);
     for slot in 0..BOXES {
-        menu = menu.set(slot, mystery(&catalog)?);
+        menu = menu.set(slot, mystery(player, &catalog)?);
     }
     for slot in BOXES..36 {
         menu = menu.set(slot, items::pane("minecraft:black_stained_glass_pane")?);
     }
-    menu = menu.set(CONFIRM, confirm(&catalog, def, 0)?);
+    menu = menu.set(CONFIRM, confirm(player, &catalog, def, 0)?);
     let close = catalog.lang.raw("menu-close", &[]);
-    menu = menu.set(CLOSE, items::icon(&ItemSpec::new("minecraft:barrier"), &close, &[])?);
+    menu = menu.set(CLOSE, items::icon(player, &ItemSpec::new("minecraft:barrier"), &close, &[])?);
     let picking = Picking { crate_id: def.id.clone(), via, picked: Vec::new() };
     super::open(core, ctx, player, &menu, Kind::Picking(picking))?;
     Ok(())
@@ -132,7 +131,7 @@ pub fn click(
     if let Some(at) = now.picked.iter().position(|s| *s == press.slot) {
         now.picked.remove(at);
         sound(0.8);
-        super::set(ctx, player, press.slot, &mystery(&catalog)?)?;
+        super::set(ctx, player, press.slot, &mystery(player, &catalog)?)?;
     } else if now.picked.len() < picks(&def) as usize {
         now.picked.push(press.slot);
         sound(1.4);
@@ -140,9 +139,9 @@ pub fn click(
         return Ok(());
     }
     for (number, slot) in (1..).zip(&now.picked) {
-        super::set(ctx, player, *slot, &chosen(&catalog, number)?)?;
+        super::set(ctx, player, *slot, &chosen(player, &catalog, number)?)?;
     }
-    super::set(ctx, player, CONFIRM, &confirm(&catalog, &def, now.picked.len())?)?;
+    super::set(ctx, player, CONFIRM, &confirm(player, &catalog, &def, now.picked.len())?)?;
     super::update(core, player, serial, Kind::Picking(now));
     Ok(())
 }
@@ -174,13 +173,10 @@ fn reveal(
     picked: &[u32],
 ) -> Result<()> {
     let catalog = core.catalog();
-    let won: Vec<usize> = pending
-        .won
-        .iter()
-        .filter_map(|w| def.prizes.iter().position(|p| p.id == w.prize))
-        .collect();
+    let won: Vec<usize> =
+        pending.won.iter().filter_map(|w| def.prizes.iter().position(|p| p.id == w.prize)).collect();
     let timeline = core.random(|rng| cosmic_reveal(picked, &won, rng));
-    let painter = Painter::new(catalog, Arc::clone(def), pending);
+    let painter = Painter::new(player, catalog, Arc::clone(def), pending);
     play(core, ctx, player, painter, timeline)
 }
 

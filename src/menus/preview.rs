@@ -50,15 +50,14 @@ fn lore(catalog: &Catalog, prize: &Prize, entry: &Entry, chance: f64) -> Vec<Str
     lore
 }
 
-fn button(material: &str, name: &str, lore: &[String]) -> Result<ItemStack> {
-    items::icon(&ItemSpec::new(material), name, lore)
+fn button(viewer: Uuid, material: &str, name: &str, lore: &[String]) -> Result<ItemStack> {
+    items::icon(viewer, &ItemSpec::new(material), name, lore)
 }
 
 /// The prizes from common to rare, the likely ones first.
 fn order(catalog: &Catalog, def: &CrateDef) -> Vec<usize> {
-    let rank = |i: &usize| {
-        def.prizes.get(*i).map_or(0, |p| rarity::rank(&catalog.settings.rarities, &p.rarity))
-    };
+    let rank =
+        |i: &usize| def.prizes.get(*i).map_or(0, |p| rarity::rank(&catalog.settings.rarities, &p.rarity));
     let weight = |i: &usize| def.prizes.get(*i).map_or(0.0, |p| p.weight);
     let mut order: Vec<usize> = (0..def.prizes.len()).collect();
     order.sort_by(|a, b| rank(a).cmp(&rank(b)).then(weight(b).total_cmp(&weight(a))));
@@ -77,7 +76,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
     let order = order(&catalog, def);
     let pages = order.len().div_ceil(PER_PAGE).max(1);
     let page = page.min(pages - 1);
-    let title = lang.text("preview-title", &[("crate", &def.name)]);
+    let title = lang.text(player, "preview-title", &[("crate", &def.name)]);
     let mut menu = frame(Menu::chest(6, title), 6, &[BACK, PREVIOUS, OPEN, NEXT, CLOSE])?;
     for (place, index) in order.iter().skip(page * PER_PAGE).take(PER_PAGE).enumerate() {
         let (Some(prize), Some(entry), Some(chance)) =
@@ -94,15 +93,17 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
             icon.enchantments.clone_from(&first.enchantments);
         }
         icon.amount = prize.items.first().map_or(1, |i| i.amount);
-        menu = menu.set(slot_of(place), items::icon(&icon, &name, &lore(&catalog, prize, entry, *chance))?);
+        menu = menu
+            .set(slot_of(place), items::icon(player, &icon, &name, &lore(&catalog, prize, entry, *chance))?);
     }
-    menu = menu.set(BACK, button("minecraft:arrow", &lang.raw("menu-back", &[]), &[])?);
-    menu = menu.set(CLOSE, button("minecraft:barrier", &lang.raw("menu-close", &[]), &[])?);
-    let page_line = lang.raw("menu-page", &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
+    menu = menu.set(BACK, button(player, "minecraft:arrow", &lang.raw("menu-back", &[]), &[])?);
+    menu = menu.set(CLOSE, button(player, "minecraft:barrier", &lang.raw("menu-close", &[]), &[])?);
+    let page_line =
+        lang.raw("menu-page", &[("page", &(page + 1).to_string()), ("pages", &pages.to_string())]);
     let shown = [(PREVIOUS, page > 0, "menu-previous"), (NEXT, page + 1 < pages, "menu-next")];
     for (slot, visible, key) in shown {
         let stack = if visible {
-            button("minecraft:spectral_arrow", &lang.raw(key, &[]), std::slice::from_ref(&page_line))?
+            button(player, "minecraft:spectral_arrow", &lang.raw(key, &[]), std::slice::from_ref(&page_line))?
         } else {
             items::pane("minecraft:black_stained_glass_pane")?
         };
@@ -112,7 +113,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page: usiz
     let values = [("need", def.keys_per_open.to_string()), ("have", have.to_string())];
     let cost = lang.raw("preview-open-lore", &[("need", &values[0].1), ("have", &values[1].1)]);
     let open_name = lang.raw("preview-open", &[]);
-    menu = menu.set(OPEN, items::icon(&def.key, &open_name, &[cost])?);
+    menu = menu.set(OPEN, items::icon(player, &def.key, &open_name, &[cost])?);
     let kind = Kind::Preview { crate_id: def.id.clone(), page };
     super::open(core, ctx, player, &menu, kind)?;
     Ok(())

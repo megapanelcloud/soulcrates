@@ -88,7 +88,9 @@ impl Ledger {
     pub fn waiting(&self, player: u128, seen: i64, crate_id: &str) -> i64 {
         self.entries
             .iter()
-            .filter(|e| e.player == player && e.id > seen && e.kind == Kind::Virtual && e.crate_id == crate_id)
+            .filter(|e| {
+                e.player == player && e.id > seen && e.kind == Kind::Virtual && e.crate_id == crate_id
+            })
             .fold(0, |sum, e| sum.saturating_add(e.amount))
     }
 

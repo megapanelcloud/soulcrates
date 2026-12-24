@@ -29,10 +29,7 @@ fn total(entries: &[Entry]) -> f64 {
 #[must_use]
 pub fn chances(entries: &[Entry]) -> Vec<f64> {
     let total = total(entries);
-    entries
-        .iter()
-        .map(|e| if e.open() && total > 0.0 { e.weight / total * 100.0 } else { 0.0 })
-        .collect()
+    entries.iter().map(|e| if e.open() && total > 0.0 { e.weight / total * 100.0 } else { 0.0 }).collect()
 }
 
 /// The prize a roll in `[0, 1)` lands on, `None` when nothing can be drawn.

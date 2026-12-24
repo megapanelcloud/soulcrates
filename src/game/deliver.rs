@@ -26,9 +26,10 @@ pub fn sound(ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, name: &str, pitch: 
     if !catalog.settings.sounds {
         return;
     }
-    let played = ctx.entity(player).location().and_then(|at| {
-        Player::new(player).sound(name, sound_source::MASTER, at.pos, 0.8, pitch)
-    });
+    let played = ctx
+        .entity(player)
+        .location()
+        .and_then(|at| Player::new(player).sound(name, sound_source::MASTER, at.pos, 0.8, pitch));
     if let Err(e) = played {
         soulshale_plugin::debug!("no sound {name}: {e}");
     }
@@ -54,7 +55,7 @@ pub fn deliver(core: &Core, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> 
     if free < stacks.len() {
         if tell_waiting {
             let missing = (stacks.len() - free).to_string();
-            let text = catalog.lang.message("prize-waiting", &[("slots", &missing)]);
+            let text = catalog.lang.message(player, "prize-waiting", &[("slots", &missing)]);
             Player::new(player).send(text)?;
         }
         return Ok(Outcome::Waiting);
@@ -65,7 +66,7 @@ pub fn deliver(core: &Core, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> 
     }
     if pending.has_commands() {
         // Saved first: a crash now loses a command at worst, and never runs one twice.
-        if let Err(e) = raw::players::save_live(ctx.raw(), player) {
+        if let Err(e) = raw::players::save_live(ctx, player) {
             soulshale_plugin::warn!("could not save a player before prize commands: {e}");
         }
         for command in pending.won.iter().flat_map(|w| &w.commands) {
@@ -94,8 +95,8 @@ fn celebrate(ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, pending: &Pending) 
     let lang = &catalog.lang;
     let crate_name = pending.crate_name.as_str();
     let subject = Player::new(player);
-    let title = lang.text("win-title", &[("prize", &best.name)]);
-    let subtitle = lang.text("win-subtitle", &[("rarity", &rarity_tag(catalog, best))]);
+    let title = lang.text(player, "win-title", &[("prize", &best.name)]);
+    let subtitle = lang.text(player, "win-subtitle", &[("rarity", &rarity_tag(catalog, best))]);
     subject.title(&title, &subtitle, 5, 40, 10)?;
     if let Some(r) = rarity::find(&catalog.settings.rarities, &best.rarity) {
         sound(ctx, catalog, player, &r.sound, 1.0);
@@ -104,13 +105,13 @@ fn celebrate(ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, pending: &Pending) 
         particles(ctx, catalog, player, best)?;
     }
     if let [only] = pending.won.as_slice() {
-        subject.send(lang.message("won", &[("prize", &only.name), ("crate", crate_name)]))?;
+        subject.send(lang.message(player, "won", &[("prize", &only.name), ("crate", crate_name)]))?;
     } else {
         let count = pending.won.len().to_string();
-        subject.send(lang.message("won-many", &[("count", &count), ("crate", crate_name)]))?;
+        subject.send(lang.message(player, "won-many", &[("count", &count), ("crate", crate_name)]))?;
         for (won, times) in grouped(&pending.won) {
             let times = times.to_string();
-            subject.send(lang.text("won-line", &[("prize", &won.name), ("count", &times)]))?;
+            subject.send(lang.text(player, "won-line", &[("prize", &won.name), ("count", &times)]))?;
         }
     }
     if catalog.settings.announce {
@@ -140,7 +141,7 @@ fn announce(catalog: &Catalog, player: Uuid, pending: &Pending) -> Result<()> {
             ("crate", pending.crate_name.as_str()),
             ("rarity", &rarity_tag(catalog, won)),
         ];
-        soulshale_plugin::server::broadcast(catalog.lang.message("announce", &values))?;
+        soulshale_plugin::server::broadcast(catalog.lang.message(player, "announce", &values))?;
     }
     Ok(())
 }

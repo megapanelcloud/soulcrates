@@ -17,9 +17,8 @@ fn shuffle<T>(items: &mut [T], rng: &mut Rng) {
 /// A menu full of prizes that empties until one is left.
 pub fn wonder(winner: usize, filler: &mut Filler<'_>) -> Timeline {
     let survivor = u32::try_from(filler.rng.below(45)).unwrap_or(CENTER);
-    let first: Vec<(u32, Cell)> = (0u32..45)
-        .map(|s| (s, Cell::Prize(if s == survivor { winner } else { filler.next() })))
-        .collect();
+    let first: Vec<(u32, Cell)> =
+        (0u32..45).map(|s| (s, Cell::Prize(if s == survivor { winner } else { filler.next() }))).collect();
     let mut leaving: Vec<u32> = (0u32..45).filter(|s| *s != survivor).collect();
     shuffle(&mut leaving, filler.rng);
     let mut leaving = leaving.into_iter();
@@ -52,7 +51,11 @@ pub fn cosmic_reveal(picked: &[u32], won: &[usize], rng: &mut Rng) -> Timeline {
                     (*s, cell)
                 })
                 .collect();
-            Frame { delay: 2 + step / 4, cells, tick: Some(0.8 + f32::from(u8::try_from(step).unwrap_or(0)) * 0.05) }
+            Frame {
+                delay: 2 + step / 4,
+                cells,
+                tick: Some(0.8 + f32::from(u8::try_from(step).unwrap_or(0)) * 0.05),
+            }
         })
         .collect();
     frames.push(Frame { delay: 4, cells: picked.iter().map(|s| (*s, Cell::Box)).collect(), tick: None });

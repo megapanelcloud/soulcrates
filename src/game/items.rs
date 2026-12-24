@@ -3,7 +3,10 @@
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{ItemStack, Profile};
 
+use soulshale_plugin::Uuid;
+
 use crate::logic::spec::{CrateDef, ItemSpec};
+use crate::placeholders;
 
 /// The data key that names the crate of a key item. Only plugins can write it, so renaming an
 /// item never makes a key.
@@ -119,13 +122,18 @@ pub fn is_marked(stack: &ItemStack) -> bool {
 
 /// A menu item: an icon with a name and lore. Falls back to paper when the icon cannot be
 /// built, so a typo in a file never breaks a menu.
-pub fn icon(spec: &ItemSpec, name: &str, lore: &[String]) -> Result<ItemStack> {
+pub fn icon(viewer: Uuid, spec: &ItemSpec, name: &str, lore: &[String]) -> Result<ItemStack> {
+    let text = |line: &str| placeholders::shown(Some(viewer), line.to_owned());
     let mut shown = spec.clone();
-    shown.name = Some(name.to_owned());
-    shown.lore = lore.to_vec();
+    shown.name = Some(text(name));
+    shown.lore = lore.iter().map(|line| text(line)).collect();
     let count = spec.amount.clamp(1, 64);
     let built = stack(&shown, 1).or_else(|_| {
-        shown = ItemSpec { name: shown.name.clone(), lore: shown.lore.clone(), ..ItemSpec::new("minecraft:paper") };
+        shown = ItemSpec {
+            name: shown.name.clone(),
+            lore: shown.lore.clone(),
+            ..ItemSpec::new("minecraft:paper")
+        };
         stack(&shown, 1)
     })?;
     if count > 1 && most_per_stack(&built) >= count {

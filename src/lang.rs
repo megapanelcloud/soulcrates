@@ -3,6 +3,9 @@
 use std::collections::HashMap;
 
 use soulshale_plugin::Text;
+use soulshale_plugin::Uuid;
+
+use crate::placeholders::shown;
 
 use crate::logic::text::fill;
 use crate::logic::yaml;
@@ -45,14 +48,15 @@ impl Lang {
 
     /// A text.
     #[must_use]
-    pub fn text(&self, key: &str, values: &[(&str, &str)]) -> Text {
-        Text::mini(&self.raw(key, values))
+    pub fn text(&self, viewer: Uuid, key: &str, values: &[(&str, &str)]) -> Text {
+        Text::mini(&shown(Some(viewer), self.raw(key, values)))
     }
 
     /// A chat message with the prefix.
     #[must_use]
-    pub fn message(&self, key: &str, values: &[(&str, &str)]) -> Text {
-        Text::mini(&format!("{}{}", self.raw("prefix", &[]), self.raw(key, values)))
+    pub fn message(&self, viewer: Uuid, key: &str, values: &[(&str, &str)]) -> Text {
+        let markup = format!("{}{}", self.raw("prefix", &[]), self.raw(key, values));
+        Text::mini(&shown(Some(viewer), markup))
     }
 }
 

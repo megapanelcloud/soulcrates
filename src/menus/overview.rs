@@ -51,7 +51,7 @@ fn crate_icon(catalog: &Catalog, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) ->
     let action = if enough { "menu-open" } else { "menu-need-key" };
     lore.push(lang.raw(action, &[("need", &need.to_string())]));
     lore.push(lang.raw("menu-preview", &[]));
-    items::icon(&def.icon, &def.name, &lore)
+    items::icon(player, &def.icon, &def.name, &lore)
 }
 
 /// Opens the menu.
@@ -60,7 +60,7 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     let (placed, rows) = places(&catalog);
     let used: Vec<u32> = placed.iter().map(|(s, _)| *s).collect();
     let close = rows * 9 - 5;
-    let mut menu = Menu::chest(rows, catalog.lang.text("menu-title", &[]));
+    let mut menu = Menu::chest(rows, catalog.lang.text(player, "menu-title", &[]));
     menu = frame(menu, rows, &used)?;
     let mut crates = Vec::new();
     for (slot, def) in placed.into_iter().filter(|(s, _)| *s < rows * 9 && *s != close) {
@@ -69,10 +69,10 @@ pub fn show(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     }
     if crates.is_empty() {
         let nothing = ItemSpec::new("minecraft:barrier");
-        menu = menu.set(13, items::icon(&nothing, &catalog.lang.raw("menu-empty", &[]), &[])?);
+        menu = menu.set(13, items::icon(player, &nothing, &catalog.lang.raw("menu-empty", &[]), &[])?);
     }
     let barrier = ItemSpec::new("minecraft:barrier");
-    menu = menu.set(close, items::icon(&barrier, &catalog.lang.raw("menu-close", &[]), &[])?);
+    menu = menu.set(close, items::icon(player, &barrier, &catalog.lang.raw("menu-close", &[]), &[])?);
     crates.push((close, String::new()));
     super::open(core, ctx, player, &menu, Kind::Overview(crates))?;
     Ok(())
@@ -102,12 +102,14 @@ pub fn click(
     };
     // Kept in the menu when there is nothing to open with.
     match open::keys_for(ctx, player, def, Via::Remote)? {
-        Some((_, have)) if have >= def.keys_per_open => {
-            open::open(core, ctx, player, crate_id, Via::Remote)
-        }
+        Some((_, have)) if have >= def.keys_per_open => open::open(core, ctx, player, crate_id, Via::Remote),
         have => {
             open::lacking(&catalog, ctx, player, def, def.keys_per_open, have.map_or(0, |h| h.1))?;
-            Player::new(player).action_bar(catalog.lang.text("menu-need-key", &[("need", &def.keys_per_open.to_string())]))
+            Player::new(player).action_bar(catalog.lang.text(
+                player,
+                "menu-need-key",
+                &[("need", &def.keys_per_open.to_string())],
+            ))
         }
     }
 }

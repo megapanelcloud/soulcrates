@@ -131,12 +131,16 @@ impl CrateDef {
         let name = yaml::text(&root["name"]).unwrap_or_else(|| title_case(id));
         let default_key = ItemSpec::new("minecraft:tripwire_hook");
         let key = match &root["key"] {
-            Yaml::BadValue => ItemSpec { name: Some(format!("{name} <gray>Key")), glint: true, ..default_key },
+            Yaml::BadValue => {
+                ItemSpec { name: Some(format!("{name} <gray>Key")), glint: true, ..default_key }
+            }
             node => ItemSpec::read(node, &default_key).map_err(|e| format!("key: {e}"))?,
         };
         let icon = match &root["icon"] {
             Yaml::BadValue => ItemSpec::new("minecraft:chest"),
-            node => ItemSpec::read(node, &ItemSpec::new("minecraft:chest")).map_err(|e| format!("icon: {e}"))?,
+            node => {
+                ItemSpec::read(node, &ItemSpec::new("minecraft:chest")).map_err(|e| format!("icon: {e}"))?
+            }
         };
         Ok(CrateDef {
             id: id.to_owned(),
@@ -198,9 +202,8 @@ fn prize(id: &str, node: &Yaml) -> Result<Prize, String> {
         Yaml::BadValue => items.first().cloned().unwrap_or_else(|| ItemSpec::new("minecraft:paper")),
         icon => ItemSpec::read(icon, &ItemSpec::new("minecraft:paper")).map_err(|e| format!("icon: {e}"))?,
     };
-    let name = yaml::text(&node["name"])
-        .or_else(|| icon.name.clone())
-        .unwrap_or_else(|| title_case(&icon.material));
+    let name =
+        yaml::text(&node["name"]).or_else(|| icon.name.clone()).unwrap_or_else(|| title_case(&icon.material));
     Ok(Prize {
         id: id.to_owned(),
         name,

@@ -96,8 +96,10 @@ mod tests {
 
     #[test]
     fn own_rarities_and_bad_values() {
-        let read = Settings::read("language: ../x\nrarities:\n  mythic: {color: 'red>', pane: red_stained_glass_pane}\n")
-            .unwrap();
+        let read = Settings::read(
+            "language: ../x\nrarities:\n  mythic: {color: 'red>', pane: red_stained_glass_pane}\n",
+        )
+        .unwrap();
         assert_eq!(read.language, "en_us");
         assert_eq!(read.rarities.len(), 1);
         assert_eq!((read.rarities[0].name.as_str(), read.rarities[0].color.as_str()), ("Mythic", "white"));

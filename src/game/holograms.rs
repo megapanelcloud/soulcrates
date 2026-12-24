@@ -5,10 +5,13 @@ use std::sync::Arc;
 
 use soulshale_plugin::nbt::{Compound, Nbt};
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{BlockPos, ItemStack, Location, Player, PlayerView, Uuid, Vec3, scheduler};
+use soulshale_plugin::{
+    BlockPos, FakeEntity, ItemStack, Location, Player, PlayerView, Uuid, Vec3, scheduler,
+};
 
 use crate::logic::pending::Won;
 use crate::logic::text::fill;
+use crate::placeholders;
 use crate::state::{Core, lock};
 
 /// How far away a hologram is sent.
@@ -55,20 +58,19 @@ pub fn rebuild(core: &Core) -> Result<()> {
         if def.hologram.is_empty() {
             continue;
         }
-        let lines: Vec<String> =
-            def.hologram.iter().map(|l| fill(l, &[("crate", &def.name)])).collect();
+        let lines: Vec<String> = def.hologram.iter().map(|l| fill(l, &[("crate", &def.name)])).collect();
         let (x, y, z) = spot.pos;
         let at = Location {
             world: world.0,
-            pos: Vec3 {
-                x: f64::from(x) + 0.5,
-                y: f64::from(y) + def.hologram_height,
-                z: f64::from(z) + 0.5,
-            },
+            pos: Vec3 { x: f64::from(x) + 0.5, y: f64::from(y) + def.hologram_height, z: f64::from(z) + 0.5 },
             yaw: 0.0,
             pitch: 0.0,
         };
-        let entity = spawn("minecraft:text_display", at, &text_display("text", &lines.join("<newline>"))?)?;
+        let entity = spawn(
+            "minecraft:text_display",
+            at,
+            &text_display("text", &placeholders::shown(None, lines.join("<newline>")))?,
+        )?;
         entity.show(&PlayerView::for_all(&players))?;
         shown.push(Arc::new(entity));
     }
@@ -104,7 +106,8 @@ pub fn pop(ctx: &Ctx<'_>, player: Uuid, pos: BlockPos, won: &Won) -> Result<()> 
             .with("billboard", "vertical");
         shown.push(spawn("minecraft:item_display", at(1.75), &item)?);
     }
-    let view = PlayerView::for_all(&[player]);
+    let viewers = [player];
+    let view = PlayerView::for_all(&viewers);
     for entity in &shown {
         entity.show(&view)?;
     }

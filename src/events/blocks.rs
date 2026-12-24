@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use soulshale_plugin::abi::events::interact;
+use soulshale_plugin::abi::game_mode;
+use soulshale_plugin::abi::players::player_flag;
 use soulshale_plugin::abi::{face, hand};
-use soulshale_plugin::abi::players::{game_mode, player_flag};
 use soulshale_plugin::event::InteractEvent;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{BlockPos, Concurrent, Player, Uuid, WorldHandle, event, scheduler};
@@ -29,19 +30,18 @@ fn removing(ctx: &Ctx<'_>, player: Uuid) -> Result<bool> {
         && subject.has_permission("soulcrates.set")?)
 }
 
-fn preview(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str) -> Result<()> {
+fn preview(core: &Arc<Core>, player: Uuid, crate_id: &str) -> Result<()> {
     // Holding the button sends the click again and again.
     if matches!(menus::session(core, player).map(|s| s.kind), Some(Kind::Preview { .. } | Kind::Spin)) {
         return Ok(());
     }
     let catalog = core.catalog();
     if !Player::new(player).has_permission("soulcrates.preview")? {
-        let text = catalog.lang.message("no-permission", &[]);
+        let text = catalog.lang.message(player, "no-permission", &[]);
         return Player::new(player).send(text);
     }
     let core = Arc::clone(core);
     let crate_id = crate_id.to_owned();
-    let _ = ctx;
     scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
         menus::preview::show(&core, ctx, player, &crate_id, 0)
     })?;
@@ -66,7 +66,7 @@ fn interact(core: &Arc<Core>, ctx: &Ctx<'_>, e: &mut InteractEvent<'_>) -> Resul
         return Ok(());
     }
     if left {
-        preview(core, ctx, player, &spot.crate_id)
+        preview(core, player, &spot.crate_id)
     } else {
         open::request(core, player, &spot.crate_id, Via::Block(e.pos()))
     }
@@ -79,12 +79,12 @@ fn broken(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, world: WorldHandle, pos
     let catalog = core.catalog();
     let subject = Player::new(player);
     if !removing(ctx, player)? {
-        subject.send(catalog.lang.message("protected", &[]))?;
+        subject.send(catalog.lang.message(subject.uuid(), "protected", &[]))?;
         return Ok(false);
     }
     core.data().spots.retain(|s| *s != found);
     core.save(DataFile::Locations);
-    subject.send(catalog.lang.message("unset-done", &[]))?;
+    subject.send(catalog.lang.message(subject.uuid(), "unset-done", &[]))?;
     let core = Arc::clone(core);
     scheduler::run_on(Owner::Global, 0, move |_| holograms::rebuild(&core))?;
     Ok(true)
@@ -110,8 +110,7 @@ fn pushed(e: &event::PistonEvent<'_>) -> Vec<BlockPos> {
 
 /// Registers the handlers.
 pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
-    load.on::<event::PlayerInteract>()
-        .handle(|this, ctx, e| interact(&this.core, ctx, e))?;
+    load.on::<event::PlayerInteract>().handle(|this, ctx, e| interact(&this.core, ctx, e))?;
     load.on::<event::BlockBreak>().handle(|this, ctx, e| {
         if !broken(&this.core, ctx, e.player(), e.world(), e.pos())? {
             e.cancel();

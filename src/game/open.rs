@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use soulshale_plugin::abi::players::{game_mode, player_flag};
+use soulshale_plugin::abi::game_mode;
+use soulshale_plugin::abi::players::player_flag;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{BlockPos, ItemStack, Player, Uuid, scheduler};
 
@@ -32,14 +33,12 @@ pub enum Via {
 pub fn request(core: &Arc<Core>, player: Uuid, crate_id: &str, via: Via) -> Result<()> {
     let core = Arc::clone(core);
     let crate_id = crate_id.to_owned();
-    scheduler::run_on(Owner::of_entity(player), 0, move |ctx| {
-        open(&core, ctx, player, &crate_id, via)
-    })?;
+    scheduler::run_on(Owner::of_entity(player), 0, move |ctx| open(&core, ctx, player, &crate_id, via))?;
     Ok(())
 }
 
 fn refuse(catalog: &Catalog, player: Uuid, key: &str, values: &[(&str, &str)]) -> Result<()> {
-    Player::new(player).send(catalog.lang.message(key, values))
+    Player::new(player).send(catalog.lang.message(player, key, values))
 }
 
 /// Whether the player may start something now; tells why not.

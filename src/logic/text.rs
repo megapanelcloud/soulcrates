@@ -65,6 +65,32 @@ pub fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('<', "\\<")
 }
 
+/// The words of `MiniMessage` markup without its tags, for the console.
+#[must_use]
+pub fn strip(markup: &str) -> String {
+    let mut out = String::with_capacity(markup.len());
+    let mut chars = markup.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if matches!(chars.peek(), Some('<' | '\\')) => out.extend(chars.next()),
+            '<' => {
+                // A quoted argument may hold `>`.
+                let mut quote = None;
+                for c in chars.by_ref() {
+                    match (quote, c) {
+                        (None, '>') => break,
+                        (None, '\'' | '"') => quote = Some(c),
+                        (Some(q), c) if c == q => quote = None,
+                        _ => {}
+                    }
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +110,6 @@ mod tests {
         assert!(is_safe_name(".Bedrock_One"));
         assert!(!is_safe_name("a; op me"));
         assert_eq!(escape("<red>x"), "\\<red>x");
+        assert_eq!(strip("<red><hover:show_text:'<b>x'>Hi</hover> \\<you>"), "Hi <you>");
     }
 }
