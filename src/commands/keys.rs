@@ -1,9 +1,10 @@
 //! Giving, taking and sending keys.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{Command, Invocation, OfflinePlayer, Player, Uuid, scheduler};
+use soulshale_plugin::{ArgType, Command, Invocation, OfflinePlayer, Player, Uuid, scheduler};
 
 use super::player::{found, key_lines};
 use super::{Node, Replier, amount, crate_arg, literal, name_arg};
@@ -14,6 +15,8 @@ use crate::logic::saved::numbers;
 use crate::logic::spec::CrateDef;
 use crate::logic::text::escape;
 use crate::state::{Core, id};
+
+const TRANSFER_PAUSE: Duration = Duration::from_secs(2);
 
 fn amount_of(inv: &Invocation<'_>) -> u32 {
     inv.int("amount").and_then(|a| u32::try_from(a).ok()).unwrap_or(1).clamp(1, 10_000)
@@ -156,14 +159,17 @@ fn transfer(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
     let Some(def) = found(&this.core, inv)? else {
         return Ok(0);
     };
-    let name = inv.string("player").unwrap_or_default();
-    let Ok(receiver) = Player::find(name) else {
-        to.say(&this.core, "transfer-offline", &[("player", &escape(name))])?;
+    let Some(receiver) = inv.players("player").first().copied() else {
         return Ok(0);
     };
-    let (from, receiver) = (from.uuid(), receiver.uuid());
+    let from = from.uuid();
     if id(from) == id(receiver) {
         to.say(&this.core, "transfer-self", &[])?;
+        return Ok(0);
+    }
+    // Every transfer saves the sender: not as often as somebody can type.
+    if this.core.repeated(from, "transfer", TRANSFER_PAUSE) {
+        to.say(&this.core, "too-fast", &[])?;
         return Ok(0);
     }
     let count = amount_of(inv);
@@ -241,7 +247,11 @@ pub fn add(root: Node) -> Node {
     root.then(
         literal("transfer")
             .requires("soulcrates.transfer")
-            .then(name_arg().then(crate_arg().executes(transfer).then(amount("amount").executes(transfer)))),
+            // The client suggests the players it sees, so hidden ones are not listed.
+            .then(
+                Node::argument("player", ArgType::Player)
+                    .then(crate_arg().executes(transfer).then(amount("amount").executes(transfer))),
+            ),
     )
     .then(kinds(literal("give").requires("soulcrates.give"), true, give))
     .then(kinds(literal("giveall").requires("soulcrates.give"), false, give_all))

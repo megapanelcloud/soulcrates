@@ -50,15 +50,6 @@ pub fn is_id(id: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
-/// Whether a player name can be put into a console command (Java names, and Bedrock names with
-/// their prefix).
-#[must_use]
-pub fn is_safe_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 32
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'-')
-}
-
 /// Makes text from players or item names harmless inside `MiniMessage`.
 #[must_use]
 pub fn escape(text: &str) -> String {
@@ -91,9 +82,23 @@ pub fn strip(markup: &str) -> String {
     out
 }
 
+/// A UUID as commands read it: `069a79f4-44e9-4726-a5be-fca90e38aaf5`.
+#[must_use]
+pub fn uuid(value: u128) -> String {
+    let hex = format!("{value:032x}");
+    let part = |from: usize, to: usize| hex.get(from..to).unwrap_or_default();
+    [part(0, 8), part(8, 12), part(12, 16), part(16, 20), part(20, 32)].join("-")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_uuid_reads_as_commands_want_it() {
+        assert_eq!(uuid(0x069a_79f4_44e9_4726_a5be_fca9_0e38_aaf5), "069a79f4-44e9-4726-a5be-fca90e38aaf5");
+        assert_eq!(uuid(1), "00000000-0000-0000-0000-000000000001");
+    }
 
     #[test]
     fn placeholders_are_replaced_once() {
@@ -107,8 +112,6 @@ mod tests {
         assert!(is_id("vote-crate_2"));
         assert!(!is_id("Vote Crate"));
         assert!(!is_id(""));
-        assert!(is_safe_name(".Bedrock_One"));
-        assert!(!is_safe_name("a; op me"));
         assert_eq!(escape("<red>x"), "\\<red>x");
         assert_eq!(strip("<red><hover:show_text:'<b>x'>Hi</hover> \\<you>"), "Hi <you>");
     }

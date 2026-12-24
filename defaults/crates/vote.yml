@@ -29,7 +29,7 @@ prizes:
     icon: experience_bottle
     weight: 18
     commands:
-      - "experience add %player% 200 points"
+      - "execute as %player% run experience add @s 200 points"
   emeralds:
     weight: 14
     rarity: uncommon

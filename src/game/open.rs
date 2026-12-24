@@ -2,7 +2,7 @@
 //! then animate.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use soulshale_plugin::abi::game_mode;
 use soulshale_plugin::abi::players::player_flag;
@@ -16,9 +16,9 @@ use crate::logic::pending::{Pending, Won};
 use crate::logic::rarity;
 use crate::logic::spec::{Animation, CrateDef, Prize};
 use crate::logic::spot::Wins;
-use crate::logic::text::{is_safe_name, title_case};
+use crate::logic::text::{self, title_case};
 use crate::menus;
-use crate::state::{Catalog, Core, id, lock};
+use crate::state::{Catalog, Core};
 use crate::storage::DataFile;
 
 /// Where an opening was asked for.
@@ -69,17 +69,6 @@ pub fn ready(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, catalog: &Catalog) -
 /// The pause between two uses of a quick crate.
 const QUICK_PAUSE: Duration = Duration::from_millis(700);
 
-/// Whether the player used a quick crate a moment ago; notes this use otherwise.
-fn repeated(core: &Core, player: Uuid) -> bool {
-    let now = Instant::now();
-    let mut last = lock(&core.quick);
-    let recent = last.get(&id(player)).is_some_and(|at| now.duration_since(*at) < QUICK_PAUSE);
-    if !recent {
-        last.insert(id(player), now);
-    }
-    recent
-}
-
 /// Opens a crate for a player. Runs on the player's owner.
 pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, via: Via) -> Result<()> {
     let catalog = core.catalog();
@@ -87,7 +76,10 @@ pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, via: 
         return refuse(&catalog, player, "unknown-crate", &[("crate", crate_id)]);
     };
     // A held mouse button clicks again and again; without a menu nothing else would stop it.
-    if def.animation == Animation::Quick && matches!(via, Via::Block(_)) && repeated(core, player) {
+    if def.animation == Animation::Quick
+        && matches!(via, Via::Block(_))
+        && core.repeated(player, "quick", QUICK_PAUSE)
+    {
         return Ok(());
     }
     if !ready(core, ctx, player, &catalog)? {
@@ -156,11 +148,10 @@ pub struct Request {
 /// The draw's view of every prize for this player, with how often it already won each.
 pub fn entries(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Result<(Vec<Entry>, Vec<u32>)> {
     let subject = Player::new(player);
-    let safe_name = is_safe_name(&subject.name()?);
     let mut out = Vec::with_capacity(def.prizes.len());
     let mut player_won = Vec::with_capacity(def.prizes.len());
     for prize in &def.prizes {
-        let mut blocked = !prize.commands.is_empty() && !safe_name;
+        let mut blocked = false;
         if let Some(node) = &prize.blocked_permission {
             blocked |= subject.has_permission(node)?;
         }
@@ -218,7 +209,7 @@ pub fn display_name(catalog: &Catalog, prize: &Prize) -> String {
 }
 
 /// Everything about a drawn prize, ready to hand out whatever happens to the files.
-fn won(core: &Core, catalog: &Catalog, prize: &Prize, player: &str) -> Result<Won> {
+fn won(core: &Core, catalog: &Catalog, prize: &Prize, player: Uuid) -> Result<Won> {
     let mut stacks: Vec<ItemStack> = Vec::new();
     for spec in &prize.items {
         stacks.extend(items::stacks(spec)?);
@@ -233,7 +224,11 @@ fn won(core: &Core, catalog: &Catalog, prize: &Prize, player: &str) -> Result<Wo
         commands: prize
             .commands
             .iter()
-            .map(|c| booking::command(c, player, |low, high| core.random(|rng| rng.between(low, high))))
+            .map(|c| {
+                booking::command(c, &text::uuid(player.to_u128()), |low, high| {
+                    core.random(|rng| rng.between(low, high))
+                })
+            })
             .collect(),
     })
 }
@@ -293,13 +288,12 @@ fn pay(
     openings: u32,
 ) -> Result<Option<Pending>> {
     let catalog = core.catalog();
-    let name = Player::new(player).name()?;
     let prizes: Vec<&Prize> = drawn.iter().filter_map(|i| def.prizes.get(*i)).collect();
     // Built before the key is taken: an item that cannot be made costs nothing.
     let pending = Pending {
         crate_id: def.id.clone(),
         crate_name: def.name.clone(),
-        won: prizes.iter().map(|p| won(core, &catalog, p, &name)).collect::<Result<_>>()?,
+        won: prizes.iter().map(|p| won(core, &catalog, p, player)).collect::<Result<_>>()?,
     };
     let cost = def.keys_per_open.saturating_mul(openings);
     match purse {

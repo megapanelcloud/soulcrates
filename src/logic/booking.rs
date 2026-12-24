@@ -39,7 +39,8 @@ pub fn left(limit_player: u32, player_won: u32, limit_server: u32, server_won: u
     [of(limit_player, player_won), of(limit_server, server_won)].into_iter().flatten().min()
 }
 
-/// Fills `%player%` and `{random:low-high}` into a command. `between` draws a number.
+/// Fills `%player%` (the UUID: a name could be a selector) and `{random:low-high}` into a
+/// command. `between` draws a number.
 pub fn command(line: &str, player: &str, mut between: impl FnMut(i64, i64) -> i64) -> String {
     let mut rest = line.replace("%player%", player);
     let mut out = String::with_capacity(rest.len());

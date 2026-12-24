@@ -7,7 +7,7 @@ use soulshale_plugin::{Concurrent, Uuid, event, scheduler};
 
 use crate::SoulCrates;
 use crate::game::{deliver, holograms, keys, wallet};
-use crate::state::{Core, id, lock};
+use crate::state::Core;
 
 /// Hands an online player what waits for it. Runs on the player's owner.
 pub fn welcome(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
@@ -33,9 +33,7 @@ pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
         Ok(())
     })?;
     load.on::<event::PlayerLeave>().handle(|this, _, e| {
-        lock(&this.core.sessions).remove(&id(e.player()));
-        lock(&this.core.stats).remove(&id(e.player()));
-        lock(&this.core.quick).remove(&id(e.player()));
+        this.core.forget(e.player());
         Ok(())
     })?;
     load.on::<event::WorldLoad>().handle(|this, _, _| {

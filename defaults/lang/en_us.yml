@@ -8,7 +8,7 @@ unknown-crate: "<red>There is no crate called <white>{crate}</white>. <gray>Try 
 unknown-player: "<red>No player called <white>{player}</white> has played here."
 bad-amount: "<red>The amount must be a number from 1 to {max}."
 reloaded: "<green>Reloaded {crates} crates."
-reload-problems: "<yellow>{count} problems, see the server log."
+reload-problems: "<yellow>Problems: {count}, see the server log."
 
 no-key: "<red>You need <white>{need}×</white> {key} <red>to open {crate}<red>. You have <white>{have}</white>."
 no-free-slots: "<red>Make room first: this crate needs <white>{slots}</white> free inventory slots."
@@ -40,8 +40,8 @@ taken: "<green>Took <white>{amount}×</white> {type} <reset>{key}<reset> <green>
 taken-offline: "<green><white>{player}</white> is offline: up to <white>{amount}×</white> {type} <reset>{key}<reset> <green>will be taken on their next join."
 not-enough-to-take: "<red>{player} has only <white>{have}</white> of those."
 not-enough-to-transfer: "<red>You have only <white>{have}</white> virtual keys for {crate}<red>."
+too-fast: "<red>Wait a moment before you send keys again."
 transfer-self: "<red>You already have your own keys."
-transfer-offline: "<red>{player} is not online."
 transferred: "<green>Sent <white>{amount}×</white> <reset>{key}<reset> <green>to <white>{player}</white>."
 transfer-received: "<green><white>{player}</white> sent you <white>{amount}×</white> <reset>{key}<reset><green>."
 type-virtual: "virtual"

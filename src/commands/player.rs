@@ -171,17 +171,6 @@ fn own_keys(this: &SoulCrates, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i3
 fn other_keys(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let to = Replier::of(inv);
     let name = inv.string("player").unwrap_or_default();
-    let own = to.0.map(Player::new).and_then(|p| p.name().ok());
-    let node = if own.is_some_and(|own| own.eq_ignore_ascii_case(name)) {
-        "soulcrates.keys"
-    } else {
-        "soulcrates.keys.others"
-    };
-    if let Some(player) = to.0
-        && !allowed(this, player, node)?
-    {
-        return Ok(0);
-    }
     if let Ok(target) = Player::find(name) {
         let target = target.uuid();
         later(this, target, move |core, ctx| list_online(core, ctx, target, to))?;
@@ -193,7 +182,7 @@ fn other_keys(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i3
 
 /// `/keys [player]`.
 pub fn keys_alias(node: Node) -> Node {
-    node.executes(own_keys).then(name_arg().executes(other_keys))
+    node.executes(own_keys).then(name_arg().requires("soulcrates.keys.others").executes(other_keys))
 }
 
 /// Adds the player commands to `/crates`.
