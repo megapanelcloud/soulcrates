@@ -37,7 +37,7 @@ received: "<green>You received <white>{amount}</white> <reset>{key}<reset><green
 received-virtual: "<yellow>Your inventory is full: <white>{amount}</white> <reset>{key}<reset> <yellow>went to your virtual keys."
 given-offline: "<green>{player} is offline: they get <white>{amount}</white> {type} <reset>{key}<reset> <green>on their next join."
 taken: "<green>Took <white>{amount}</white> {type} <reset>{key}<reset> <green>from <white>{player}</white>."
-taken-offline: "<green>Up to <white>{amount}</white> {type} <reset>{key}<reset> <green>are taken from <white>{player}</white> on their next join."
+taken-offline: "<green><white>{player}</white> is offline: up to <white>{amount}</white> {type} <reset>{key}<reset> <green>will be taken on their next join."
 not-enough-to-take: "<red>{player} has only <white>{have}</white> of those."
 not-enough-to-transfer: "<red>You have only <white>{have}</white> virtual keys for {crate}<red>."
 transfer-self: "<red>You already have your own keys."

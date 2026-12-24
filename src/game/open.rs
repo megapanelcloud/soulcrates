@@ -2,6 +2,7 @@
 //! then animate.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use soulshale_plugin::abi::game_mode;
 use soulshale_plugin::abi::players::player_flag;
@@ -15,7 +16,7 @@ use crate::logic::rarity;
 use crate::logic::spec::{Animation, CrateDef, Prize};
 use crate::logic::text::{is_safe_name, title_case};
 use crate::menus;
-use crate::state::{Catalog, Core};
+use crate::state::{Catalog, Core, id, lock};
 use crate::storage::DataFile;
 
 /// Where an opening was asked for.
@@ -63,12 +64,30 @@ pub fn ready(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, catalog: &Catalog) -
     Ok(true)
 }
 
+/// The pause between two uses of a quick crate.
+const QUICK_PAUSE: Duration = Duration::from_millis(700);
+
+/// Whether the player used a quick crate a moment ago; notes this use otherwise.
+fn repeated(core: &Core, player: Uuid) -> bool {
+    let now = Instant::now();
+    let mut last = lock(&core.quick);
+    let recent = last.get(&id(player)).is_some_and(|at| now.duration_since(*at) < QUICK_PAUSE);
+    if !recent {
+        last.insert(id(player), now);
+    }
+    recent
+}
+
 /// Opens a crate for a player. Runs on the player's owner.
 pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, via: Via) -> Result<()> {
     let catalog = core.catalog();
     let Some(def) = catalog.find(crate_id).cloned() else {
         return refuse(&catalog, player, "unknown-crate", &[("crate", crate_id)]);
     };
+    // A held mouse button clicks again and again; without a menu nothing else would stop it.
+    if def.animation == Animation::Quick && matches!(via, Via::Block(_)) && repeated(core, player) {
+        return Ok(());
+    }
     if !ready(core, ctx, player, &catalog)? {
         return Ok(());
     }

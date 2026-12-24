@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use soulshale_plugin::{FakeEntity, Uuid, World, WorldHandle};
 
@@ -85,6 +86,8 @@ pub struct Core {
     data: Mutex<Data>,
     /// The floating texts above crates.
     pub holograms: Mutex<Vec<Arc<FakeEntity>>>,
+    /// When each player last used a quick crate.
+    pub quick: Mutex<HashMap<u128, Instant>>,
     /// Open menus by player.
     pub sessions: Mutex<HashMap<u128, Session>>,
     /// Placeholder values by player.
@@ -118,6 +121,7 @@ impl Core {
             catalog: Mutex::new(Arc::new(catalog)),
             data: Mutex::new(Data { spots, wins, ledger, applied: HashSet::new() }),
             holograms: Mutex::default(),
+            quick: Mutex::default(),
             sessions: Mutex::default(),
             stats: Mutex::default(),
             rng: Mutex::new(Rng::fresh()),

@@ -35,6 +35,7 @@ pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
     load.on::<event::PlayerLeave>().handle(|this, _, e| {
         lock(&this.core.sessions).remove(&id(e.player()));
         lock(&this.core.stats).remove(&id(e.player()));
+        lock(&this.core.quick).remove(&id(e.player()));
         Ok(())
     })?;
     load.on::<event::WorldLoad>().handle(|this, _, _| {
