@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3
+
+- Fixed: `/crates transfer` could double virtual keys, or lose them, when the receiver's keys
+  changed at the same moment, for example while they spent keys or a second player sent some from
+  another world. The receiver's own world now adds the keys in one step.
+- Fixed: keys on the way are only handed on once the sender's saved data no longer holds them, so
+  a crash never doubles them. A normal stop sends them on or gives them back.
+- Fixed: a prize command that could not be run stopped the commands after it and the news of the
+  win.
+- The Linux package now also runs on older distributions (glibc 2.28).
+
 ## 0.1.2
 
 - Fixed: an unreadable line in `key-secrets.txt` was lost when the file was next saved, which made

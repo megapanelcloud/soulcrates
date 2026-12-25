@@ -10,6 +10,7 @@ use soulshale_plugin::{FakeEntity, Uuid, World, WorldHandle};
 
 use crate::config::Settings;
 use crate::lang::Lang;
+use crate::logic::flights::Flights;
 use crate::logic::ledger::Ledger;
 use crate::logic::random::Rng;
 use crate::logic::seal::{self, Issue, Seals};
@@ -70,6 +71,8 @@ pub struct Data {
     pub seals: Seals,
     /// Ledger numbers applied since the server started.
     pub applied: HashSet<i64>,
+    /// Who sent the keys of a ledger entry, for the message to the receiver.
+    pub senders: HashMap<i64, String>,
 }
 
 /// What placeholders answer from: a copy of an online player's numbers.
@@ -87,6 +90,8 @@ pub struct Core {
     pub storage: Storage,
     catalog: Mutex<Arc<Catalog>>,
     data: Mutex<Data>,
+    /// Transfers whose receiver does not have the keys yet.
+    pub flights: Mutex<Flights>,
     /// The floating texts above crates.
     pub holograms: Mutex<Vec<Arc<FakeEntity>>>,
     /// When each player last did something that has a pause.
@@ -128,7 +133,8 @@ impl Core {
         Ok(Core {
             storage,
             catalog: Mutex::new(Arc::new(catalog)),
-            data: Mutex::new(Data { spots, wins, ledger, seals, applied: HashSet::new() }),
+            data: Mutex::new(Data { spots, wins, ledger, seals, ..Data::default() }),
+            flights: Mutex::default(),
             holograms: Mutex::default(),
             recent: Mutex::default(),
             tables: Mutex::default(),

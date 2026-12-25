@@ -88,7 +88,10 @@ pub fn deliver(core: &Core, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> 
             soulshale_plugin::warn!("could not save a player before prize commands: {e}");
         }
         for command in &commands {
-            soulshale_plugin::run_console(command)?;
+            // One that fails keeps neither the others nor the news of the win from the player.
+            if let Err(e) = soulshale_plugin::run_console(command) {
+                soulshale_plugin::warn!("a prize command of {} failed: {command}: {e}", owed.crate_id);
+            }
         }
     }
     if first {

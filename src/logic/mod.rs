@@ -4,6 +4,7 @@ pub mod anim;
 pub mod booking;
 pub mod closing;
 pub mod draw;
+pub mod flights;
 pub mod grid;
 pub mod ledger;
 pub mod pending;

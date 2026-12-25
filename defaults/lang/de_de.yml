@@ -47,6 +47,7 @@ too-fast: "<red>Warte kurz, bevor du wieder Schlüssel verschickst."
 transfer-self: "<red>Deine eigenen Schlüssel hast du schon."
 transferred: "<green><white>{amount}×</white> <reset>{key}<reset> <green>an <white>{player}</white> geschickt."
 transfer-received: "<green><white>{player}</white> hat dir <white>{amount}×</white> <reset>{key}<reset> <green>geschickt."
+transfer-failed: "<red>Die Schlüssel konnten nicht verschickt werden. Dir wurde nichts abgezogen."
 type-virtual: "virtuell"
 type-physical: "als Item"
 

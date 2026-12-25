@@ -47,6 +47,7 @@ too-fast: "<red>Wait a moment before you send keys again."
 transfer-self: "<red>You already have your own keys."
 transferred: "<green>Sent <white>{amount}×</white> <reset>{key}<reset> <green>to <white>{player}</white>."
 transfer-received: "<green><white>{player}</white> sent you <white>{amount}×</white> <reset>{key}<reset><green>."
+transfer-failed: "<red>The keys could not be sent. Nothing was taken."
 type-virtual: "virtual"
 type-physical: "physical"
 

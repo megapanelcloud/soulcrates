@@ -88,6 +88,16 @@ pub fn set_seen(ctx: &Ctx<'_>, player: Uuid, number: i64) -> Result<()> {
     ctx.entity(player).put_data("seen", number)
 }
 
+/// The mark of the last transfer this player sent.
+pub fn sent(ctx: &Ctx<'_>, player: Uuid) -> Result<i64> {
+    number(ctx, player, "sent")
+}
+
+/// Remembers it, next to the balance the keys left.
+pub fn set_sent(ctx: &Ctx<'_>, player: Uuid, mark: i64) -> Result<()> {
+    ctx.entity(player).put_data("sent", mark)
+}
+
 /// Whether a stack pays for a crate: its key, with the secret of this server.
 fn pays(core: &Core, stack: &ItemStack, crate_id: &str) -> bool {
     if items::key_of(stack).as_deref() != Some(crate_id) {

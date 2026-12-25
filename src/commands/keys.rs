@@ -10,6 +10,7 @@ use super::player::{found, key_lines};
 use super::{Node, Replier, amount, crate_arg, literal, name_arg};
 use crate::SoulCrates;
 use crate::game::keys::{self, key_name};
+use crate::game::transfer as sending;
 use crate::logic::ledger::Kind;
 use crate::logic::saved::numbers;
 use crate::logic::spec::CrateDef;
@@ -167,7 +168,7 @@ fn transfer(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
         to.say(&this.core, "transfer-self", &[])?;
         return Ok(0);
     }
-    // Every transfer saves the sender: not as often as somebody can type.
+    // Every transfer saves both players: not as often as somebody can type.
     if this.core.repeated(from, "transfer", TRANSFER_PAUSE) {
         to.say(&this.core, "too-fast", &[])?;
         return Ok(0);
@@ -175,17 +176,22 @@ fn transfer(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
     let count = amount_of(inv);
     let core = Arc::clone(&this.core);
     scheduler::run_on(Owner::of_entity(from), 0, move |ctx| {
-        if !keys::transfer(&core, ctx, from, receiver, &def, count)? {
-            let have = crate::game::wallet::balance(ctx, from, &def.id)?.to_string();
-            return to.say(&core, "not-enough-to-transfer", &[("have", &have), ("crate", &def.name)]);
+        // Fails for a receiver who just left, before anything is taken.
+        let receiver_name = Player::new(receiver).name()?;
+        match sending::send(&core, ctx, from, receiver, &def, count) {
+            Ok(true) => {}
+            Ok(false) => {
+                let have = crate::game::wallet::balance(ctx, from, &def.id)?.to_string();
+                return to.say(&core, "not-enough-to-transfer", &[("have", &have), ("crate", &def.name)]);
+            }
+            Err(e) => {
+                to.say(&core, "transfer-failed", &[])?;
+                return Err(e);
+            }
         }
         let count = count.to_string();
-        let receiver_name = Player::new(receiver).name()?;
-        let sender_name = Player::new(from).name()?;
-        let key = key_name(&def);
-        to.say(&core, "transferred", &[("amount", &count), ("key", key), ("player", &receiver_name)])?;
-        let values = [("amount", count.as_str()), ("key", key), ("player", &sender_name)];
-        Player::new(receiver).send(core.catalog().lang.message(receiver, "transfer-received", &values))
+        let values = [("amount", count.as_str()), ("key", key_name(&def)), ("player", &receiver_name)];
+        to.say(&core, "transferred", &values)
     })?;
     Ok(1)
 }

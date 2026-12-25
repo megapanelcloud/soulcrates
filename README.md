@@ -5,7 +5,7 @@ animated openings, previews with the real chances, virtual and item keys, and li
 native plugin written in Rust, and a port of the idea and feature set of
 [CrazyCrates](https://github.com/Crazy-Crew/CrazyCrates) by CrazyCrew (MIT).
 
-**Version 0.1.2**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API
+**Version 0.1.3**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API
 `1.0`), also tested on `0.1.0-beta.39`.
 
 <img src="docs/images/icon.png" width="96" alt="MegaPanel logo">
@@ -146,6 +146,8 @@ The limits of this:
 - A server that is killed or crashes falls back to the last save of the player: the key and the
   prize are both as they were then. A prize with a server-wide limit may still count as won.
 - Command prizes run at most once. A crash right at that moment can lose the command.
+- Sending keys never doubles them. A server that is killed or crashes in the very moment of a
+  transfer can lose the keys on the way.
 
 ## Differences to CrazyCrates
 
@@ -169,6 +171,9 @@ SoulCrates is written from scratch for Soulshale. Its files are not compatible w
 cargo test
 scripts/package.sh   # writes dist/soulcrates-<version>.soul and SHA256SUMS
 ```
+
+With [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) installed, the Linux package
+also runs on older distributions (glibc 2.28, as the server itself).
 
 ## Credits and licence
 

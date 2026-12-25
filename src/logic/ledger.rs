@@ -60,12 +60,18 @@ pub struct Ledger {
 }
 
 impl Ledger {
-    /// Adds a change. `now` is a clock in milliseconds: numbers keep rising even when the file
-    /// was lost.
-    pub fn add(&mut self, now: i64, player: u128, crate_id: &str, kind: Kind, amount: i64) {
+    /// Adds a change and returns its number. `now` is a clock in milliseconds: numbers keep
+    /// rising even when the file was lost.
+    pub fn add(&mut self, now: i64, player: u128, crate_id: &str, kind: Kind, amount: i64) -> i64 {
         self.next = self.next.saturating_add(1).max(now);
         let crate_id = crate_id.to_owned();
         self.entries.push(Entry { id: self.next, player, crate_id, kind, amount });
+        self.next
+    }
+
+    /// Drops an entry that the player's file is known to hold.
+    pub fn remove(&mut self, id: i64) {
+        self.entries.retain(|e| e.id != id);
     }
 
     /// Gives an entry that could not be applied a new number, above everything the player's
@@ -194,6 +200,18 @@ mod tests {
         assert_eq!((next.len(), next[0].crate_id.as_str(), next[0].amount), (1, "later", 7));
         assert_eq!(ledger.waiting(1, seen, "later"), 7);
         assert_eq!(ledger.waiting(1, seen, "vote"), 0);
+    }
+
+    #[test]
+    fn a_confirmed_entry_leaves_and_its_number_is_not_used_again() {
+        let mut ledger = Ledger::default();
+        let first = ledger.add(10, 1, "vote", Kind::Virtual, 1);
+        let second = ledger.add(10, 1, "vote", Kind::Virtual, 2);
+        ledger.remove(first);
+        assert_eq!(ledger.waiting(1, 0, "vote"), 2);
+        ledger.remove(second);
+        let (mut read, _) = Ledger::read(&ledger.write());
+        assert!(read.add(1, 1, "vote", Kind::Virtual, 1) > second);
     }
 
     #[test]

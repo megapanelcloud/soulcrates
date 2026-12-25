@@ -6,5 +6,6 @@ pub mod holograms;
 pub mod items;
 pub mod keys;
 pub mod open;
+pub mod transfer;
 pub mod wallet;
 pub mod worlds;

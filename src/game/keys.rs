@@ -5,7 +5,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{Player, Uuid, raw};
+use soulshale_plugin::{Player, Uuid};
 
 use crate::game::{items, wallet};
 use crate::logic::booking;
@@ -50,16 +50,24 @@ fn add(
     Ok(if kind == Kind::Physical { instead } else { "received" })
 }
 
-fn tell(core: &Core, player: Uuid, def: &CrateDef, message: &str, amount: u32) -> Result<()> {
+fn tell(
+    core: &Core,
+    player: Uuid,
+    def: &CrateDef,
+    message: &str,
+    amount: u32,
+    sender: Option<&str>,
+) -> Result<()> {
     let amount = amount.to_string();
-    let values = [("amount", amount.as_str()), ("key", key_name(def))];
+    let sender = sender.unwrap_or_default();
+    let values = [("amount", amount.as_str()), ("key", key_name(def)), ("player", sender)];
     Player::new(player).send(core.catalog().lang.message(player, message, &values))
 }
 
 /// Adds keys to an online player and tells it.
 pub fn give(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, kind: Kind, amount: u32) -> Result<()> {
     let message = add(core, ctx, player, def, kind, amount)?;
-    tell(core, player, def, message, amount)
+    tell(core, player, def, message, amount, None)
 }
 
 /// The key's name for messages.
@@ -104,7 +112,8 @@ pub fn keep_for_later(core: &Core, player: Uuid, crate_id: &str, kind: Kind, amo
     core.save(DataFile::Waiting);
 }
 
-fn now() -> i64 {
+/// The clock of the key ledger, in milliseconds.
+pub(crate) fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
     i64::try_from(since).unwrap_or(0)
 }
@@ -128,8 +137,10 @@ pub fn apply_waiting(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
                 let amount = u32::try_from(entry.amount.unsigned_abs()).unwrap_or(u32::MAX);
                 if entry.amount >= 0 {
                     add(core, ctx, player, def, entry.kind, amount).map(|message| {
+                        let sender = core.data().senders.remove(&entry.id);
+                        let message = if sender.is_some() { "transfer-received" } else { message };
                         // The keys are there; a message that fails changes nothing.
-                        if let Err(e) = tell(core, player, def, message, amount) {
+                        if let Err(e) = tell(core, player, def, message, amount, sender.as_deref()) {
                             soulshale_plugin::debug!("could not tell about waiting keys: {e}");
                         }
                     })
@@ -154,33 +165,4 @@ pub fn apply_waiting(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
         core.save(DataFile::Waiting);
     }
     Ok(())
-}
-
-/// Moves virtual keys from one online player to another. Returns `false` if the sender has too
-/// few.
-pub fn transfer(
-    core: &Core,
-    ctx: &Ctx<'_>,
-    from: Uuid,
-    to: Uuid,
-    def: &CrateDef,
-    amount: u32,
-) -> Result<bool> {
-    let have = wallet::balance(ctx, from, &def.id)?;
-    if have < i64::from(amount) {
-        return Ok(false);
-    }
-    // Reading first fails for a receiver who just left, before anything is taken.
-    let theirs = wallet::balance(ctx, to, &def.id)?;
-    wallet::set_balance(core, ctx, from, &def.id, have - i64::from(amount))?;
-    // The sender is saved first: a crash in between loses keys rather than doubling them.
-    if let Err(e) = raw::players::save_live(ctx, from) {
-        soulshale_plugin::warn!("could not save a player after sending keys: {e}");
-    }
-    let added = theirs.saturating_add(i64::from(amount));
-    if let Err(e) = wallet::set_balance(core, ctx, to, &def.id, added) {
-        wallet::set_balance(core, ctx, from, &def.id, have)?;
-        return Err(e);
-    }
-    Ok(true)
 }
