@@ -6,6 +6,7 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{OfflinePlayer, Uuid, scheduler};
 
 use crate::logic::saved::numbers;
+use crate::logic::text;
 
 /// From this look on there are ten seconds between two.
 const SLOW_FROM: u32 = 40;
@@ -80,9 +81,9 @@ fn look(watch: Watch, tries: u32, then: impl FnOnce() -> Result<()> + Send + 'st
         }
         if watch.urgent && tries == A_MINUTE {
             soulshale_plugin::warn!(
-                "the data of player {:?} has not reached the disk for a minute; what waits for it \
+                "the data of player {} has not reached the disk for a minute; what waits for it \
                  is held back. Check the free space and the rights of the world folder.",
-                Uuid::from_u128(watch.player)
+                text::uuid(watch.player)
             );
         }
         look(watch, tries.saturating_add(1), then)

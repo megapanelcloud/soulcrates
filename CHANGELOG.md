@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4
+
+- Fixed: a value of another plugin's placeholder, such as a nickname, was read as formatting.
+  In a win announcement a player could put a clickable command in front of everybody. Each value
+  is now shown as plain text, at most 256 characters long, in messages, menus and holograms.
+- A prize command the server does not know is now named in the log together with its crate.
+- Player ids in the log are now readable.
+
 ## 0.1.3
 
 - Needs Soulshale `0.1.0-beta.39` or newer: only it can tell whether a player's saved data is

@@ -82,6 +82,48 @@ pub fn strip(markup: &str) -> String {
     out
 }
 
+/// The longest value another plugin's placeholder puts into a text, in characters.
+const MAX_FOREIGN: usize = 256;
+
+/// Replaces the placeholders `%<namespace>_<params>%` of other plugins one by one. `resolve`
+/// gets each as written and answers `None` for one nobody knows, which stays. A value is shown
+/// as written: it never becomes a tag, however a player words it.
+#[must_use]
+pub fn foreign(markup: &str, resolve: impl Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(markup.len());
+    let mut rest = markup;
+    while let Some((before, after)) = rest.split_once('%') {
+        out.push_str(before);
+        // A percent sign that opens no placeholder, as in `50% <gray>of %a_b%`.
+        let token = after.split_once('%').filter(|(token, _)| {
+            let namespace = token.split_once('_').map_or(*token, |(namespace, _)| namespace);
+            !namespace.is_empty()
+                && namespace.bytes().all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b))
+        });
+        let Some((token, tail)) = token else {
+            out.push('%');
+            rest = after;
+            continue;
+        };
+        let written = format!("%{token}%");
+        match resolve(&written) {
+            Some(value) => out.push_str(&escape(&value.chars().take(MAX_FOREIGN).collect::<String>())),
+            None => out.push_str(&written),
+        }
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The command a console line runs: its first word, or the one after `run` of an `execute`.
+#[must_use]
+pub fn command_name(line: &str) -> &str {
+    let line = line.trim_start().trim_start_matches('/');
+    let run = line.strip_prefix("execute ").and_then(|rest| rest.split_once(" run "));
+    run.map_or(line, |(_, command)| command).split_whitespace().next().unwrap_or_default()
+}
+
 /// A UUID as commands read it: `069a79f4-44e9-4726-a5be-fca90e38aaf5`.
 #[must_use]
 pub fn uuid(value: u128) -> String {
@@ -104,6 +146,31 @@ mod tests {
     fn placeholders_are_replaced_once() {
         let out = fill("{a} and {b} and {c} {", &[("a", "{b}"), ("b", "two")]);
         assert_eq!(out, "{b} and two and {c} {");
+    }
+
+    #[test]
+    fn a_value_of_another_plugin_never_becomes_a_tag() {
+        let resolve = |written: &str| match written {
+            "%x_nick%" => Some("<click:run_command:'/op me'>Alex\\".to_owned()),
+            "%x_long%" => Some("a".repeat(1000)),
+            "%server%" | "%math_1 + 2%" => Some("3".to_owned()),
+            _ => None,
+        };
+        assert_eq!(
+            foreign("<gold>%x_nick%</gold>", resolve),
+            "<gold>\\<click:run_command:'/op me'>Alex\\\\</gold>"
+        );
+        assert_eq!(foreign("%x_long%", resolve).len(), MAX_FOREIGN);
+        assert_eq!(foreign("%server% %math_1 + 2% %y_none% %", resolve), "3 3 %y_none% %");
+        assert_eq!(foreign("50% <red>off</red>%server%", resolve), "50% <red>off</red>3");
+    }
+
+    #[test]
+    fn the_command_of_a_console_line() {
+        assert_eq!(command_name("/give x diamond"), "give");
+        assert_eq!(command_name("execute as 0-1 run experience add @s 200"), "experience");
+        assert_eq!(command_name("say I run fast"), "say");
+        assert_eq!(command_name(""), "");
     }
 
     #[test]

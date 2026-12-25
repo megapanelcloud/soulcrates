@@ -7,11 +7,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{Uuid, raw, scheduler};
+use soulshale_plugin::{Uuid, raw, scheduler, server_commands};
 
 use crate::game::{disk, keys, wallet};
 use crate::logic::flights::next_mark;
 use crate::logic::pending::{Pending, Won};
+use crate::logic::text;
 use crate::state::{Core, id, lock};
 
 /// Runs the commands of these prizes as soon as that is safe. Runs on the player's owner, in
@@ -40,15 +41,28 @@ fn run(core: &Core, ctx: &Ctx<'_>, player: Uuid, mark: i64) -> Result<()> {
     if !wallet::alive(ctx, player) {
         return keep(ctx, player, won);
     }
+    // The id of a prize here is that of its crate: an opening pools its commands.
     for prize in &won {
         for command in &prize.commands {
+            check_known(&prize.prize, command);
             // One that fails does not keep the others from the player.
             if let Err(e) = soulshale_plugin::run_console(command) {
-                soulshale_plugin::warn!("a prize command of {} failed: {command}: {e}", prize.prize);
+                soulshale_plugin::warn!("a prize command of crate {} failed: {command}: {e}", prize.prize);
             }
         }
     }
     Ok(())
+}
+
+/// The server only logs a command it does not know, not which crate it came from.
+fn check_known(crate_id: &str, command: &str) {
+    let name = text::command_name(command);
+    match server_commands() {
+        Ok(known) if !known.iter().any(|c| c.name == name) => soulshale_plugin::warn!(
+            "crate {crate_id}: the server has no command `{name}`, check its prize commands: {command}"
+        ),
+        _ => {}
+    }
 }
 
 /// Puts commands that did not run back into the player's data.
@@ -61,7 +75,10 @@ fn keep(ctx: &Ctx<'_>, player: Uuid, won: Vec<Won>) -> Result<()> {
 fn keep_or_tell(ctx: &Ctx<'_>, player: Uuid, won: Vec<Won>) {
     let commands: Vec<String> = won.iter().flat_map(|w| w.commands.clone()).collect();
     if let Err(e) = keep(ctx, player, won) {
-        soulshale_plugin::warn!("prize commands of {player:?} are lost: {commands:?}: {e}");
+        soulshale_plugin::warn!(
+            "prize commands of {} are lost: {commands:?}: {e}",
+            text::uuid(player.to_u128())
+        );
     }
 }
 

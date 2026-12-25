@@ -5,7 +5,7 @@ animated openings, previews with the real chances, virtual and item keys, and li
 native plugin written in Rust, and a port of the idea and feature set of
 [CrazyCrates](https://github.com/Crazy-Crew/CrazyCrates) by CrazyCrew (MIT).
 
-**Version 0.1.3**, for Soulshale `0.1.0-beta.39` or newer with Minecraft `26.4.1` (plugin API
+**Version 0.1.4**, for Soulshale `0.1.0-beta.39` or newer with Minecraft `26.4.1` (plugin API
 `1.0`).
 
 <img src="docs/images/icon.png" width="96" alt="MegaPanel logo">
@@ -97,7 +97,8 @@ sees whom from `0.1.0-beta.39` on; SoulCrates does not ask yet.
 
 With [soulshale-placeholders](https://github.com/MobilGame06/soulshale-placeholders), other
 plugins can show these values, and your own texts in `lang/` and the crate files may use
-placeholders of other plugins.
+placeholders of other plugins. Their values are shown as plain text: colors and tags belong in
+your own files.
 
 | Placeholder | Example | Value |
 |---|---|---|

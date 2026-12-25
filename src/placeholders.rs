@@ -6,6 +6,7 @@ use std::sync::Arc;
 use soulshale_plugin::Uuid;
 use soulshale_plugin::services::{self, ServicePriority};
 
+use crate::logic::text;
 use crate::state::{Core, Stats, id, lock};
 
 /// `keys_<crate>`, `keys_total`, `opened_<crate>` and `opened_total`.
@@ -24,14 +25,17 @@ fn answer(stats: &Stats, params: &str) -> Option<String> {
     Some(value.to_string())
 }
 
-/// A text from the files as `player` sees it: placeholders of other plugins filled in.
+/// A text from the files as `player` sees it: placeholders of other plugins filled in, each
+/// value as plain text.
 #[must_use]
 pub fn shown(player: Option<Uuid>, markup: String) -> String {
     if !markup.contains('%') {
         return markup;
     }
     // Without a provider plugin the text stays as written.
-    services::resolve_placeholders(player, &markup).unwrap_or(markup)
+    text::foreign(&markup, |written| {
+        services::resolve_placeholders(player, written).ok().filter(|value| value != written)
+    })
 }
 
 /// Offers the values; without them the plugin works as well.
