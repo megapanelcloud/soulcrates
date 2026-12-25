@@ -58,9 +58,8 @@ pub fn add_won(ctx: &Ctx<'_>, player: Uuid, crate_id: &str, prize: &str) -> Resu
     ctx.entity(player).put_data(&format!("won_{crate_id}.{prize}"), total)
 }
 
-/// The prizes owed to the player.
-pub fn pending(ctx: &Ctx<'_>, player: Uuid) -> Result<Option<Pending>> {
-    let Some(bytes) = ctx.entity(player).get_data::<Vec<u8>>("pending")? else {
+fn record(ctx: &Ctx<'_>, player: Uuid, key: &str) -> Result<Option<Pending>> {
+    let Some(bytes) = ctx.entity(player).get_data::<Vec<u8>>(key)? else {
         return Ok(None);
     };
     match Pending::decode(&bytes) {
@@ -70,12 +69,21 @@ pub fn pending(ctx: &Ctx<'_>, player: Uuid) -> Result<Option<Pending>> {
     }
 }
 
+fn set_record(ctx: &Ctx<'_>, player: Uuid, key: &str, pending: Option<&Pending>) -> Result<()> {
+    match pending {
+        Some(pending) => ctx.entity(player).put_data(key, pending.encode()),
+        None => ctx.entity(player).remove_data(key),
+    }
+}
+
+/// The prizes owed to the player.
+pub fn pending(ctx: &Ctx<'_>, player: Uuid) -> Result<Option<Pending>> {
+    record(ctx, player, "pending")
+}
+
 /// Writes or clears the owed prizes.
 pub fn set_pending(ctx: &Ctx<'_>, player: Uuid, pending: Option<&Pending>) -> Result<()> {
-    match pending {
-        Some(pending) => ctx.entity(player).put_data("pending", pending.encode()),
-        None => ctx.entity(player).remove_data("pending"),
-    }
+    set_record(ctx, player, "pending", pending)
 }
 
 /// The last number of the offline key ledger this player's data holds.
@@ -86,6 +94,26 @@ pub fn seen(ctx: &Ctx<'_>, player: Uuid) -> Result<i64> {
 /// Remembers it.
 pub fn set_seen(ctx: &Ctx<'_>, player: Uuid, number: i64) -> Result<()> {
     ctx.entity(player).put_data("seen", number)
+}
+
+/// The number of the last prize commands taken from what is owed.
+pub fn ran(ctx: &Ctx<'_>, player: Uuid) -> Result<i64> {
+    number(ctx, player, "ran")
+}
+
+/// Remembers it, next to the record that no longer holds the commands.
+pub fn set_ran(ctx: &Ctx<'_>, player: Uuid, number: i64) -> Result<()> {
+    ctx.entity(player).put_data("ran", number)
+}
+
+/// Prize commands that were taken but did not run yet.
+pub fn due(ctx: &Ctx<'_>, player: Uuid) -> Result<Option<Pending>> {
+    record(ctx, player, "due")
+}
+
+/// Writes or clears them.
+pub fn set_due(ctx: &Ctx<'_>, player: Uuid, due: Option<&Pending>) -> Result<()> {
+    set_record(ctx, player, "due", due)
 }
 
 /// The mark of the last transfer this player sent.

@@ -18,7 +18,7 @@ use soulshale_plugin::{
     Concurrent, ConcurrentPlugin, Ctx, Error, Load, Owner, Player, Result, data_dir, scheduler,
 };
 
-use crate::game::{check, holograms, transfer};
+use crate::game::{check, console, holograms, transfer};
 use crate::state::Core;
 use crate::storage::Storage;
 
@@ -74,6 +74,7 @@ impl ConcurrentPlugin for SoulCrates {
         let holograms = std::mem::take(&mut *state::lock(&self.core.holograms));
         drop(holograms);
         transfer::close(&self.core, ctx);
+        console::close(&self.core, ctx);
         self.core.storage.flush();
         Ok(())
     }

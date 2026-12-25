@@ -5,8 +5,8 @@ animated openings, previews with the real chances, virtual and item keys, and li
 native plugin written in Rust, and a port of the idea and feature set of
 [CrazyCrates](https://github.com/Crazy-Crew/CrazyCrates) by CrazyCrew (MIT).
 
-**Version 0.1.3**, built against Soulshale `0.1.0-beta.38` for Minecraft `26.4.1` (plugin API
-`1.0`), also tested on `0.1.0-beta.39`.
+**Version 0.1.3**, for Soulshale `0.1.0-beta.39` or newer with Minecraft `26.4.1` (plugin API
+`1.0`).
 
 <img src="docs/images/icon.png" width="96" alt="MegaPanel logo">
 
@@ -145,9 +145,12 @@ The limits of this:
 
 - A server that is killed or crashes falls back to the last save of the player: the key and the
   prize are both as they were then. A prize with a server-wide limit may still count as won.
-- Command prizes run at most once. A crash right at that moment can lose the command.
-- Sending keys never doubles them. A server that is killed or crashes in the very moment of a
-  transfer can lose the keys on the way.
+- Command prizes never run twice. They run a moment after the opening, once the player's saved
+  data holds that the key is gone. A crash right after that can lose the command.
+- A player who leaves in that moment, or a server that stops, gets the command at the next join.
+- Sending keys never doubles them. A server that is killed or crashes before the sender's data
+  is on disk and the keys are noted can lose the keys on the way. That is usually a fraction of a
+  second after the command, on a slow disk a few seconds.
 
 ## Differences to CrazyCrates
 

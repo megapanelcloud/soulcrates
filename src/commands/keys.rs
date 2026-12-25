@@ -177,7 +177,9 @@ fn transfer(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
     let core = Arc::clone(&this.core);
     scheduler::run_on(Owner::of_entity(from), 0, move |ctx| {
         // Fails for a receiver who just left, before anything is taken.
-        let receiver_name = Player::new(receiver).name()?;
+        let Ok(receiver_name) = Player::new(receiver).name() else {
+            return to.say(&core, "transfer-failed", &[]);
+        };
         match sending::send(&core, ctx, from, receiver, &def, count) {
             Ok(true) => {}
             Ok(false) => {

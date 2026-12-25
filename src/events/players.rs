@@ -6,11 +6,11 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{Concurrent, Uuid, event, scheduler};
 
 use crate::SoulCrates;
-use crate::game::{deliver, holograms, keys, wallet};
+use crate::game::{console, deliver, holograms, keys, wallet};
 use crate::state::Core;
 
 /// Hands an online player what waits for it. Runs on the player's owner.
-pub fn welcome(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
+pub fn welcome(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     // One part that fails does not keep the others from the player.
     if let Err(e) = deliver::deliver(core, ctx, player, true) {
         soulshale_plugin::warn!("could not hand out a waiting prize: {e}");
@@ -42,7 +42,8 @@ pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
         })?;
         Ok(())
     })?;
-    load.on::<event::PlayerLeave>().handle(|this, _, e| {
+    load.on::<event::PlayerLeave>().handle(|this, ctx, e| {
+        console::leave(&this.core, ctx, e.player());
         this.core.forget(e.player());
         Ok(())
     })?;

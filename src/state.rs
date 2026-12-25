@@ -10,8 +10,9 @@ use soulshale_plugin::{FakeEntity, Uuid, World, WorldHandle};
 
 use crate::config::Settings;
 use crate::lang::Lang;
-use crate::logic::flights::Flights;
+use crate::logic::flights::{Flight, Flights};
 use crate::logic::ledger::Ledger;
+use crate::logic::pending::Won;
 use crate::logic::random::Rng;
 use crate::logic::seal::{self, Issue, Seals};
 use crate::logic::spec::CrateDef;
@@ -91,7 +92,9 @@ pub struct Core {
     catalog: Mutex<Arc<Catalog>>,
     data: Mutex<Data>,
     /// Transfers whose receiver does not have the keys yet.
-    pub flights: Mutex<Flights>,
+    pub flights: Mutex<Flights<Flight>>,
+    /// Prize commands that wait for the player's data to reach the disk.
+    pub commands: Mutex<Flights<Vec<Won>>>,
     /// The floating texts above crates.
     pub holograms: Mutex<Vec<Arc<FakeEntity>>>,
     /// When each player last did something that has a pause.
@@ -135,6 +138,7 @@ impl Core {
             catalog: Mutex::new(Arc::new(catalog)),
             data: Mutex::new(Data { spots, wins, ledger, seals, ..Data::default() }),
             flights: Mutex::default(),
+            commands: Mutex::default(),
             holograms: Mutex::default(),
             recent: Mutex::default(),
             tables: Mutex::default(),

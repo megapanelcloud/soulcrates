@@ -1,7 +1,7 @@
-//! Transfers on their way: the keys have left the sender, the receiver does not have them yet.
-//! Whoever takes a transfer out of the list finishes it, so that happens exactly once.
+//! What waits for a player's data to reach the disk, such as keys on their way or prize
+//! commands. Whoever takes an entry out of the list finishes it, so that happens exactly once.
 
-/// One transfer.
+/// One transfer of virtual keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Flight {
     /// The sender.
@@ -18,29 +18,43 @@ pub struct Flight {
     pub sender: String,
 }
 
-/// All transfers on their way.
-#[derive(Debug, Default)]
-pub struct Flights(Vec<Flight>);
+/// All entries that wait, each under its player and the number that player's data holds.
+#[derive(Debug)]
+pub struct Flights<T>(Vec<(u128, i64, T)>);
 
-impl Flights {
-    /// Notes a transfer.
-    pub fn add(&mut self, flight: Flight) {
-        self.0.push(flight);
-    }
-
-    /// Takes a transfer to finish it; `None` if that was already done.
-    pub fn take(&mut self, from: u128, mark: i64) -> Option<Flight> {
-        let at = self.0.iter().position(|f| f.from == from && f.mark == mark)?;
-        Some(self.0.swap_remove(at))
-    }
-
-    /// Takes all of them.
-    pub fn drain(&mut self) -> Vec<Flight> {
-        std::mem::take(&mut self.0)
+impl<T> Default for Flights<T> {
+    fn default() -> Self {
+        Flights(Vec::new())
     }
 }
 
-/// The mark of a sender's next transfer: above the one its data holds. `now` is a clock in
+impl<T> Flights<T> {
+    /// Notes an entry.
+    pub fn add(&mut self, player: u128, mark: i64, entry: T) {
+        self.0.push((player, mark, entry));
+    }
+
+    /// Takes an entry to finish it; `None` if that was already done.
+    pub fn take(&mut self, player: u128, mark: i64) -> Option<T> {
+        let at = self.0.iter().position(|(p, m, _)| *p == player && *m == mark)?;
+        Some(self.0.remove(at).2)
+    }
+
+    /// Takes all of one player, oldest first.
+    pub fn take_all(&mut self, player: u128) -> Vec<T> {
+        let (taken, kept) = std::mem::take(&mut self.0).into_iter().partition(|(p, ..)| *p == player);
+        self.0 = kept;
+        let taken: Vec<(u128, i64, T)> = taken;
+        taken.into_iter().map(|(.., entry)| entry).collect()
+    }
+
+    /// Takes all of them, with their players.
+    pub fn drain(&mut self) -> Vec<(u128, T)> {
+        std::mem::take(&mut self.0).into_iter().map(|(player, _, entry)| (player, entry)).collect()
+    }
+}
+
+/// The mark of a player's next entry: above the one their data holds. `now` is a clock in
 /// milliseconds.
 #[must_use]
 pub fn next_mark(previous: i64, now: i64) -> i64 {
@@ -51,19 +65,18 @@ pub fn next_mark(previous: i64, now: i64) -> i64 {
 mod tests {
     use super::*;
 
-    fn flight(from: u128, mark: i64) -> Flight {
-        Flight { from, mark, to: 9, crate_id: "vote".into(), amount: 1, sender: "a".into() }
-    }
-
     #[test]
-    fn a_transfer_is_finished_only_once() {
+    fn an_entry_is_finished_only_once() {
         let mut flights = Flights::default();
-        flights.add(flight(1, 10));
-        flights.add(flight(2, 10));
-        flights.add(flight(1, 11));
-        assert_eq!(flights.take(1, 10), Some(flight(1, 10)));
-        assert_eq!(flights.take(1, 10), None);
-        assert_eq!(flights.drain().len(), 2);
+        flights.add(1, 10, 'a');
+        flights.add(2, 10, 'b');
+        flights.add(1, 11, 'c');
+        flights.add(1, 12, 'd');
+        assert_eq!(flights.take(1, 11), Some('c'));
+        assert_eq!(flights.take(1, 11), None);
+        assert_eq!(flights.take_all(1), vec!['a', 'd']);
+        assert_eq!(flights.take(1, 10), None, "taken ones are gone");
+        assert_eq!(flights.drain(), vec![(2, 'b')]);
         assert_eq!(flights.take(2, 10), None, "drained ones are gone");
     }
 

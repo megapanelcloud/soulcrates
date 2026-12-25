@@ -1,10 +1,12 @@
 //! Handing out owed prizes, and telling about them.
 
+use std::sync::Arc;
+
 use soulshale_plugin::abi::players::sound_source;
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{ItemStack, Player, Uuid, raw};
+use soulshale_plugin::{ItemStack, Player, Uuid};
 
-use crate::game::wallet;
+use crate::game::{console, wallet};
 use crate::logic::pending::{Pending, Won};
 use crate::logic::rarity;
 use crate::logic::text::escape;
@@ -60,14 +62,23 @@ fn give_what_fits(ctx: &Ctx<'_>, player: Uuid, owed: &mut Pending) -> Result<()>
 }
 
 /// Hands out what the player is owed, as far as it fits. Items and the record of them change
-/// in the same step.
-pub fn deliver(core: &Core, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> Result<Outcome> {
-    let Some(mut owed) = wallet::pending(ctx, player)? else {
+/// in the same step; commands follow once they are safe to run.
+pub fn deliver(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> Result<Outcome> {
+    let due = wallet::due(ctx, player)?;
+    let pending = wallet::pending(ctx, player)?;
+    if due.is_none() && pending.is_none() {
         return Ok(Outcome::Nothing);
-    };
+    }
     if !wallet::alive(ctx, player) {
         return Ok(Outcome::Waiting);
     }
+    if let Some(due) = due {
+        wallet::set_due(ctx, player, None)?;
+        console::send(core, ctx, player, due.won)?;
+    }
+    let Some(mut owed) = pending else {
+        return Ok(Outcome::Done);
+    };
     let catalog = core.catalog();
     let waiting = |left: usize| {
         let text = catalog.lang.message(player, "prize-left", &[("stacks", &left.to_string())]);
@@ -83,16 +94,8 @@ pub fn deliver(core: &Core, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool) -> 
     record(ctx, player, &owed)?;
     give_what_fits(ctx, player, &mut owed)?;
     if !commands.is_empty() {
-        // Saved first: a crash now loses a command at worst, and never runs one twice.
-        if let Err(e) = raw::players::save_live(ctx, player) {
-            soulshale_plugin::warn!("could not save a player before prize commands: {e}");
-        }
-        for command in &commands {
-            // One that fails keeps neither the others nor the news of the win from the player.
-            if let Err(e) = soulshale_plugin::run_console(command) {
-                soulshale_plugin::warn!("a prize command of {} failed: {command}: {e}", owed.crate_id);
-            }
-        }
+        let prize = owed.crate_id.clone();
+        console::send(core, ctx, player, vec![Won { prize, commands, ..Won::default() }])?;
     }
     if first {
         celebrate(ctx, &catalog, player, &pending)?;

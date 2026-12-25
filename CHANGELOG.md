@@ -2,11 +2,16 @@
 
 ## 0.1.3
 
+- Needs Soulshale `0.1.0-beta.39` or newer: only it can tell whether a player's saved data is
+  already on disk.
 - Fixed: `/crates transfer` could double virtual keys, or lose them, when the receiver's keys
   changed at the same moment, for example while they spent keys or a second player sent some from
   another world. The receiver's own world now adds the keys in one step.
 - Fixed: keys on the way are only handed on once the sender's saved data no longer holds them, so
   a crash never doubles them. A normal stop sends them on or gives them back.
+- Fixed: a prize command could run twice when the server was killed right after it. Commands now
+  run once the player's saved data holds that the key is gone, a moment after the items. One that
+  still waits when the player leaves or the server stops runs after the next join.
 - Fixed: a prize command that could not be run stopped the commands after it and the news of the
   win.
 - The Linux package now also runs on older distributions (glibc 2.28).

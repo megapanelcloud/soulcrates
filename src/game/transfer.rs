@@ -6,12 +6,11 @@
 use std::sync::Arc;
 
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{OfflinePlayer, Player, Uuid, raw, scheduler};
+use soulshale_plugin::{Player, Uuid, raw, scheduler};
 
-use crate::game::{keys, wallet};
+use crate::game::{disk, keys, wallet};
 use crate::logic::flights::{Flight, next_mark};
 use crate::logic::ledger::Kind;
-use crate::logic::saved::numbers;
 use crate::logic::spec::CrateDef;
 use crate::logic::text::escape;
 use crate::state::{Core, id, lock};
@@ -40,43 +39,10 @@ pub fn send(
         return Err(e);
     }
     let (from, to, crate_id) = (id(from), id(to), def.id.clone());
-    lock(&core.flights).add(Flight { from, mark, to, crate_id, amount, sender });
+    lock(&core.flights).add(from, mark, Flight { from, mark, to, crate_id, amount, sender });
     let core = Arc::clone(core);
-    once_on_disk(from, "sent", mark, 0, move || land(&core, from, mark))?;
+    disk::once_it_holds(from, "sent", mark, move || land(&core, from, mark))?;
     Ok(true)
-}
-
-/// Whether the player's file holds at least this number under a key: what survives a crash.
-/// Reads the file.
-fn on_disk(player: u128, key: &str, at_least: i64) -> Result<bool> {
-    let Some(bytes) = OfflinePlayer::of(Uuid::from_u128(player)).saved_data()? else {
-        return Ok(false);
-    };
-    Ok(numbers(&bytes).map_err(Error::msg)?.get(key).is_some_and(|n| *n >= at_least))
-}
-
-/// Runs `then` once the player's file holds the number. Looks in the background, since a save
-/// may take a moment.
-fn once_on_disk(
-    player: u128,
-    key: &'static str,
-    number: i64,
-    tries: u32,
-    then: impl FnOnce() -> Result<()> + Send + 'static,
-) -> Result<()> {
-    let delay = match tries {
-        0 => 0,
-        1..10 => 2,
-        _ => 200,
-    };
-    scheduler::run_on(Owner::Background, delay, move |_| {
-        let held = on_disk(player, key, number).unwrap_or_else(|e| {
-            soulshale_plugin::warn!("cannot check a saved player: {e}");
-            false
-        });
-        if held { then() } else { once_on_disk(player, key, number, tries.saturating_add(1), then) }
-    })?;
-    Ok(())
 }
 
 /// Puts a transfer into the ledger, from where the receiver gets it exactly once. Returns the
@@ -110,15 +76,15 @@ fn land(core: &Arc<Core>, from: u128, mark: i64) -> Result<()> {
 }
 
 /// Adds what waits for the receiver, then drops the entry once the receiver's file holds it,
-/// so that the ledger does not grow with every transfer. Runs on the receiver's owner.
+/// so that the ledger does not grow with every transfer. That file is written by the server's
+/// next save of the player: losing the entry is all that hurries. Runs on the receiver's owner.
 fn receive(core: &Arc<Core>, ctx: &Ctx<'_>, to: Uuid, entry: i64) -> Result<()> {
     keys::apply_waiting(core, ctx, to)?;
     if !core.data().applied.contains(&entry) {
         return Ok(());
     }
-    raw::players::save_live(ctx, to)?;
     let core = Arc::clone(core);
-    once_on_disk(id(to), "seen", entry, 0, move || {
+    disk::when_saved(id(to), "seen", entry, move || {
         core.data().ledger.remove(entry);
         core.save(DataFile::Waiting);
         Ok(())
@@ -129,8 +95,8 @@ fn receive(core: &Arc<Core>, ctx: &Ctx<'_>, to: Uuid, entry: i64) -> Result<()> 
 /// other goes back to the sender.
 pub fn close(core: &Core, ctx: &Ctx<'_>) {
     let open = lock(&core.flights).drain();
-    for flight in open {
-        if on_disk(flight.from, "sent", flight.mark).unwrap_or(false) {
+    for (_, flight) in open {
+        if disk::holds(flight.from, "sent", flight.mark).unwrap_or(false) {
             book(core, flight);
         } else if let Err(e) = give_back(core, ctx, &flight) {
             soulshale_plugin::warn!(

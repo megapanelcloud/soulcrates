@@ -146,7 +146,7 @@ pub fn set(
 }
 
 /// Ends a session whose menu is gone and hands out what its animation showed.
-pub fn abandon(core: &Core, ctx: &Ctx<'_>, player: Uuid, serial: u64) -> Result<()> {
+pub fn abandon(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, serial: u64) -> Result<()> {
     let ended = {
         let mut sessions = lock(&core.sessions);
         let same = sessions.get(&id(player)).is_some_and(|s| s.serial == serial);

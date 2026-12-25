@@ -71,7 +71,12 @@ Changing it starts the limits anew.
 | `limit-server` | none | How often it can be won at all |
 | `blocked-permission` | none | Players with this permission cannot win it |
 
-A prize needs items or commands. Commands run on the console. `%player%` is a UUID, since a name
+A prize needs items or commands. Commands run on the console, a moment after the opening: only
+once the player's saved data holds that the key is gone, so a crash never runs one twice. A crash
+right after that can lose the command; items are not affected. A player who leaves first gets it
+at the next join.
+
+`%player%` is a UUID, since a name
 can read like a selector. Vanilla commands for players do not take a UUID directly: run them as
 the player, `execute as %player% run give @s diamond`. Commands of other plugins need to accept a
 UUID.
