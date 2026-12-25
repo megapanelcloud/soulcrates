@@ -6,6 +6,7 @@ use soulshale_plugin::{
 };
 
 use crate::SoulCrates;
+use crate::catalog::{Catalog, Edition};
 use crate::logic::text::strip;
 use crate::placeholders::shown;
 use crate::state::Core;
@@ -49,12 +50,18 @@ impl Replier {
         })
     }
 
+    /// The texts as whoever asked reads them.
+    #[must_use]
+    pub fn edition<'a>(self, core: &Core, catalog: &'a Catalog) -> &'a Edition {
+        self.0.map_or_else(|| catalog.default_edition(), |player| core.edition(catalog, player))
+    }
+
     /// Sends a markup line, without its tags to the console.
     pub fn line(self, markup: &str) -> Result<()> {
         match self.0 {
             Some(player) => Player::new(player).send(Text::mini(&shown(Some(player), markup.to_owned()))),
             None => {
-                soulshale_plugin::info!("{}", strip(markup));
+                soulshale_plugin::info!("{}", strip(&shown(None, markup.to_owned())));
                 Ok(())
             }
         }
@@ -62,7 +69,8 @@ impl Replier {
 
     /// Sends a message of `lang/` with the prefix.
     pub fn say(self, core: &Core, key: &str, values: &[(&str, &str)]) -> Result<()> {
-        let lang = &core.catalog().lang;
+        let catalog = core.catalog();
+        let lang = &self.edition(core, &catalog).lang;
         self.line(&format!("{}{}", lang.raw("prefix", &[]), lang.raw(key, values)))
     }
 }

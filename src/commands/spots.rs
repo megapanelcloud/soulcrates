@@ -54,7 +54,9 @@ fn set(this: &SoulCrates, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
         return Ok(0);
     }
     changed(&this.core)?;
-    to.say(&this.core, "set-done", &[("crate", &def.name)])?;
+    let catalog = this.core.catalog();
+    let name = &to.edition(&this.core, &catalog).crate_of(&def).name;
+    to.say(&this.core, "set-done", &[("crate", name)])?;
     Ok(1)
 }
 

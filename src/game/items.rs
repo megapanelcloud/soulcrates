@@ -6,6 +6,7 @@ use soulshale_plugin::{ItemStack, Profile};
 use soulshale_plugin::Uuid;
 
 use crate::logic::spec::{CrateDef, ItemSpec};
+use crate::logic::text;
 use crate::placeholders;
 
 /// The data key that names the crate of a key item. Renaming an item does not write it, but a
@@ -71,6 +72,13 @@ fn stack(spec: &ItemSpec, count: u32) -> Result<ItemStack> {
 fn most_per_stack(one: &ItemStack) -> u32 {
     let set = one.component("minecraft:max_stack_size").ok();
     set.and_then(|s| s.trim().parse().ok()).unwrap_or(64).clamp(1, 99)
+}
+
+/// The key under which every client has the name of an item in its own language.
+#[must_use]
+pub fn translation_key(material: &str) -> Option<String> {
+    let name = ItemStack::of(material, 1).ok()?.component("minecraft:item_name").ok()?;
+    text::translate_key(&name).map(str::to_owned)
 }
 
 /// The stacks of a spec, split as they fit into slots.

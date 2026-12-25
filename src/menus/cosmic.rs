@@ -7,12 +7,13 @@ use soulshale_plugin::{ItemStack, Uuid};
 
 use super::animation::{Painter, play};
 use super::{Kind, Press};
+use crate::catalog::Edition;
 use crate::game::open::{self, Request, Via};
 use crate::game::{deliver, items};
 use crate::logic::anim::cosmic_reveal;
 use crate::logic::pending::Pending;
 use crate::logic::spec::{CrateDef, ItemSpec};
-use crate::state::{Catalog, Core};
+use crate::state::Core;
 
 const BOXES: u32 = 27;
 const CONFIRM: u32 = 31;
@@ -34,8 +35,8 @@ fn picks(def: &CrateDef) -> u32 {
     def.picks.min(BOXES)
 }
 
-fn mystery(viewer: Uuid, catalog: &Catalog) -> Result<ItemStack> {
-    let lang = &catalog.lang;
+fn mystery(viewer: Uuid, edition: &Edition) -> Result<ItemStack> {
+    let lang = &edition.lang;
     items::icon(
         viewer,
         &ItemSpec::new("minecraft:ender_chest"),
@@ -44,8 +45,8 @@ fn mystery(viewer: Uuid, catalog: &Catalog) -> Result<ItemStack> {
     )
 }
 
-fn chosen(viewer: Uuid, catalog: &Catalog, number: usize) -> Result<ItemStack> {
-    let lang = &catalog.lang;
+fn chosen(viewer: Uuid, edition: &Edition, number: usize) -> Result<ItemStack> {
+    let lang = &edition.lang;
     let spec = ItemSpec {
         amount: u32::try_from(number).unwrap_or(1),
         ..ItemSpec::new("minecraft:lime_stained_glass")
@@ -59,8 +60,8 @@ fn chosen(viewer: Uuid, catalog: &Catalog, number: usize) -> Result<ItemStack> {
 }
 
 /// The confirm button, or what is still missing.
-fn confirm(viewer: Uuid, catalog: &Catalog, def: &CrateDef, picked: usize) -> Result<ItemStack> {
-    let lang = &catalog.lang;
+fn confirm(viewer: Uuid, edition: &Edition, def: &CrateDef, picked: usize) -> Result<ItemStack> {
+    let lang = &edition.lang;
     let left = (picks(def) as usize).saturating_sub(picked);
     if left > 0 {
         let name = lang.raw("cosmic-waiting", &[("left", &left.to_string())]);
@@ -80,16 +81,17 @@ pub fn pick(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, via: 
     if have < def.keys_per_open {
         return open::lacking(core, ctx, player, def, def.keys_per_open, have);
     }
-    let title = catalog.lang.text(player, "cosmic-title", &[("picks", &picks(def).to_string())]);
+    let edition = core.edition(&catalog, player);
+    let title = edition.lang.text(player, "cosmic-title", &[("picks", &picks(def).to_string())]);
     let mut menu = Menu::chest(4, title);
     for slot in 0..BOXES {
-        menu = menu.set(slot, mystery(player, &catalog)?);
+        menu = menu.set(slot, mystery(player, edition)?);
     }
     for slot in BOXES..36 {
         menu = menu.set(slot, items::pane("minecraft:black_stained_glass_pane")?);
     }
-    menu = menu.set(CONFIRM, confirm(player, &catalog, def, 0)?);
-    let close = catalog.lang.raw("menu-close", &[]);
+    menu = menu.set(CONFIRM, confirm(player, edition, def, 0)?);
+    let close = edition.lang.raw("menu-close", &[]);
     menu = menu.set(CLOSE, items::icon(player, &ItemSpec::new("minecraft:barrier"), &close, &[])?);
     let picking = Picking { crate_id: def.id.clone(), via, picked: Vec::new() };
     super::open(core, ctx, player, &menu, Kind::Picking(picking))?;
@@ -113,6 +115,7 @@ pub fn click(
     let Some(Kind::Picking(mut now)) = super::session(core, player).map(|s| s.kind) else {
         return Ok(());
     };
+    let edition = core.edition(&catalog, player);
     let sound = |pitch| deliver::sound(ctx, &catalog, player, "minecraft:ui.button.click", pitch);
     if press.slot == CLOSE {
         sound(1.0);
@@ -131,7 +134,7 @@ pub fn click(
     if let Some(at) = now.picked.iter().position(|s| *s == press.slot) {
         now.picked.remove(at);
         sound(0.8);
-        super::set(core, ctx, player, serial, press.slot, &mystery(player, &catalog)?)?;
+        super::set(core, ctx, player, serial, press.slot, &mystery(player, edition)?)?;
     } else if now.picked.len() < picks(&def) as usize {
         now.picked.push(press.slot);
         sound(1.4);
@@ -139,9 +142,9 @@ pub fn click(
         return Ok(());
     }
     for (number, slot) in (1..).zip(&now.picked) {
-        super::set(core, ctx, player, serial, *slot, &chosen(player, &catalog, number)?)?;
+        super::set(core, ctx, player, serial, *slot, &chosen(player, edition, number)?)?;
     }
-    let button = confirm(player, &catalog, &def, now.picked.len())?;
+    let button = confirm(player, edition, &def, now.picked.len())?;
     super::set(core, ctx, player, serial, CONFIRM, &button)?;
     super::update(core, player, serial, Kind::Picking(now));
     Ok(())
@@ -173,11 +176,10 @@ fn reveal(
     pending: &Pending,
     picked: &[u32],
 ) -> Result<()> {
-    let catalog = core.catalog();
     let won: Vec<usize> =
         pending.won.iter().filter_map(|w| def.prizes.iter().position(|p| p.id == w.prize)).collect();
     let timeline = core.random(|rng| cosmic_reveal(picked, &won, rng));
-    let painter = Painter::new(player, catalog, Arc::clone(def), pending);
+    let painter = Painter::new(core, player, def, pending);
     play(core, ctx, player, painter, timeline)
 }
 

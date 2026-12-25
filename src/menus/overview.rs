@@ -6,10 +6,11 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{ItemStack, Player, Uuid};
 
 use super::{Kind, Press, frame, preview};
+use crate::catalog::Catalog;
 use crate::game::open::{self, Via};
 use crate::game::{deliver, items, wallet};
 use crate::logic::spec::{CrateDef, ItemSpec};
-use crate::state::{Catalog, Core};
+use crate::state::Core;
 
 /// Where each listed crate goes, and the rows the menu needs.
 fn places(catalog: &Catalog) -> (Vec<(u32, Arc<CrateDef>)>, u32) {
@@ -35,9 +36,10 @@ fn places(catalog: &Catalog) -> (Vec<(u32, Arc<CrateDef>)>, u32) {
     (placed, (last / 9 + 2).clamp(3, 6))
 }
 
-fn crate_icon(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Result<ItemStack> {
+fn crate_icon(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &Arc<CrateDef>) -> Result<ItemStack> {
     let catalog = core.catalog();
-    let lang = &catalog.lang;
+    let edition = core.edition(&catalog, player);
+    let (lang, def) = (&edition.lang, edition.crate_of(def));
     let balance = wallet::balance(ctx, player, &def.id)?;
     let physical = wallet::physical(core, ctx, player, &def.id)?;
     let opened = wallet::opened(ctx, player, &def.id)?;
@@ -58,10 +60,11 @@ fn crate_icon(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef) -> Resul
 /// Opens the menu.
 pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     let catalog = core.catalog();
+    let lang = &core.edition(&catalog, player).lang;
     let (placed, rows) = places(&catalog);
     let used: Vec<u32> = placed.iter().map(|(s, _)| *s).collect();
     let close = rows * 9 - 5;
-    let mut menu = Menu::chest(rows, catalog.lang.text(player, "menu-title", &[]));
+    let mut menu = Menu::chest(rows, lang.text(player, "menu-title", &[]));
     menu = frame(menu, rows, &used)?;
     let mut crates = Vec::new();
     for (slot, def) in placed.into_iter().filter(|(s, _)| *s < rows * 9 && *s != close) {
@@ -70,10 +73,10 @@ pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     }
     if crates.is_empty() {
         let nothing = ItemSpec::new("minecraft:barrier");
-        menu = menu.set(13, items::icon(player, &nothing, &catalog.lang.raw("menu-empty", &[]), &[])?);
+        menu = menu.set(13, items::icon(player, &nothing, &lang.raw("menu-empty", &[]), &[])?);
     }
     let barrier = ItemSpec::new("minecraft:barrier");
-    menu = menu.set(close, items::icon(player, &barrier, &catalog.lang.raw("menu-close", &[]), &[])?);
+    menu = menu.set(close, items::icon(player, &barrier, &lang.raw("menu-close", &[]), &[])?);
     crates.push((close, String::new()));
     super::open(core, ctx, player, &menu, Kind::Overview(crates))?;
     Ok(())
@@ -106,7 +109,7 @@ pub fn click(
         (_, have) if have >= def.keys_per_open => open::open(core, ctx, player, crate_id, Via::Remote),
         (_, have) => {
             open::lacking(core, ctx, player, def, def.keys_per_open, have)?;
-            Player::new(player).action_bar(catalog.lang.text(
+            Player::new(player).action_bar(core.edition(&catalog, player).lang.text(
                 player,
                 "menu-need-key",
                 &[("need", &def.keys_per_open.to_string())],

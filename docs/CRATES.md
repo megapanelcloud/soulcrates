@@ -53,6 +53,26 @@ prizes:
 A crate block takes key items first and then virtual keys, the menu and commands the other way
 round. The two kinds are never added up for one opening.
 
+## More than one language
+
+`name`, `description`, `lore` and `hologram.lines` may come in further languages: add the same
+key with the language at the end, either a language (`name_de`) or one country's form of it
+(`name_de_at`). This works for the crate, its `key`, each prize, its `icon`, and the rarities in
+`config.yml`.
+
+```yaml
+name: "<gold><bold>Vote Crate"
+name_de: "<gold><bold>Vote-Kiste"
+description:
+  - "<gray>Thank you for voting."
+description_de:
+  - "<gray>Danke fürs Voten."
+```
+
+Players read the variant for their client's language, otherwise the plain key. A language also
+needs its file in `lang/` (English and German are built in). Names and lore written onto the
+items that are handed out, key items included, are those of the plain keys.
+
 ## Prizes
 
 Each entry under `prizes` has a name of its own (`a-z`, `0-9`, `-`, `_`), used to remember limits.

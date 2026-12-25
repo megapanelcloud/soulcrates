@@ -60,8 +60,11 @@ fn tell(
 ) -> Result<()> {
     let amount = amount.to_string();
     let sender = sender.unwrap_or_default();
-    let values = [("amount", amount.as_str()), ("key", key_name(def)), ("player", sender)];
-    Player::new(player).send(core.catalog().lang.message(player, message, &values))
+    let catalog = core.catalog();
+    let edition = core.edition(&catalog, player);
+    let name = edition.find(&def.id).map_or_else(|| key_name(def), |shown| key_name(shown));
+    let values = [("amount", amount.as_str()), ("key", name), ("player", sender)];
+    Player::new(player).send(edition.lang.message(player, message, &values))
 }
 
 /// Adds keys to an online player and tells it.

@@ -1,8 +1,10 @@
 # SoulCrates settings. Crates are the files in crates/, texts are in lang/.
-config-version: 1
+config-version: 2
 
-# The language of all messages and menus: en_us or de_de (or your own file in lang/).
-language: en_us
+# The language of all messages and menus. "auto": every player reads the language of their
+# client, German for de_*, otherwise English (or your own file in lang/). A file name such as
+# en_us or de_de shows everybody that one language.
+language: auto
 
 # Sounds and particles while crates open.
 sounds: true
@@ -14,6 +16,9 @@ holograms: true
 # Tell everybody about wins of a rarity with "announce: true" (or a prize with "announce: true").
 announce-wins: true
 
+# Names, descriptions, lore and hologram lines here and in crates/ may come in more than one
+# language: add the same key with the language, such as name_de next to name.
+
 # Rarities style prizes, from the most common to the rarest. How often a prize drops is set by
 # its "weight" in the crate file, not by its rarity.
 #   color: a colour name or "#rrggbb"
@@ -22,27 +27,32 @@ announce-wins: true
 rarities:
   common:
     name: Common
+    name_de: "Gewöhnlich"
     color: "#c3cad5"
     pane: light_gray_stained_glass_pane
     sound: entity.experience_orb.pickup
   uncommon:
     name: Uncommon
+    name_de: "Ungewöhnlich"
     color: "#6ee7a0"
     pane: lime_stained_glass_pane
     sound: entity.experience_orb.pickup
   rare:
     name: Rare
+    name_de: "Selten"
     color: "#5ab8ff"
     pane: light_blue_stained_glass_pane
     sound: entity.player.levelup
   epic:
     name: Epic
+    name_de: "Episch"
     color: "#c084fc"
     pane: purple_stained_glass_pane
     sound: entity.player.levelup
     announce: true
   legendary:
     name: Legendary
+    name_de: "Legendär"
     color: "#fbbf24"
     pane: orange_stained_glass_pane
     sound: ui.toast.challenge_complete

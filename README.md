@@ -5,7 +5,7 @@ animated openings, previews with the real chances, virtual and item keys, and li
 native plugin written in Rust, and a port of the idea and feature set of
 [CrazyCrates](https://github.com/Crazy-Crew/CrazyCrates) by CrazyCrew (MIT).
 
-**Version 0.1.4**, for Soulshale `0.1.0-beta.39` or newer with Minecraft `26.4.1` (plugin API
+**Version 0.1.5**, for Soulshale `0.1.0-beta.39` or newer with Minecraft `26.4.1` (plugin API
 `1.0`).
 
 <img src="docs/images/icon.png" width="96" alt="MegaPanel logo">
@@ -40,7 +40,8 @@ native plugin written in Rust, and a port of the idea and feature set of
   as prizes.
 - Limits per player and per server, prizes blocked by a permission, rarities with colours,
   sounds and announcements.
-- English and German texts, all editable.
+- Every player reads menus, messages and floating texts in their own language: German or
+  English, more can be added. All texts are editable.
 
 ## Installation
 
@@ -60,6 +61,29 @@ To remove a crate block, sneak and break it in creative mode, or look at it and 
 > [!IMPORTANT]
 > **Creative mode can copy keys.** A player in creative mode can duplicate any item, a real key
 > included. Keep creative mode away from players who must not get keys for free.
+
+## Languages
+
+Every player reads SoulCrates in the language of their client: German for any German client
+(`de_*`), English for everyone else. A change of language applies to the next menu or message;
+floating texts change at once.
+
+![The prizes of the starter crate, in German and in English](docs/images/languages.png)
+
+*The same preview for a German and an English client.*
+
+- **Messages and menus:** `lang/en_us.yml` and `lang/de_de.yml`. Add a file such as `fr_fr.yml`
+  for another language; a text it does not have is shown in English.
+- **Crate and rarity names, descriptions, lore, floating texts:** in the crate files and
+  `config.yml`, add a second key with the language next to the first, such as `name_de` next to
+  `name`. See [docs/CRATES.md](docs/CRATES.md#more-than-one-language). The shipped texts have
+  German ones, also in files written by an earlier version as long as you have not changed them.
+  Your own texts without a variant are shown to everyone as written.
+- **Prizes named after their item** (no `name` of their own) use the client's own name of the item.
+- **Not translated:** names and lore stored on the items themselves (key items and prize items
+  carry their `name` for everybody), and the console, which reads English.
+- **One language for everyone:** set `language` in `config.yml` to a file of `lang/`, such as
+  `de_de`, instead of `auto`.
 
 ## Commands and permissions
 
@@ -113,7 +137,7 @@ They answer for online players.
 
 | File | What is in it |
 |---|---|
-| `config.yml` | `language` (`en_us`, `de_de` or your own), `sounds`, `particles`, `holograms`, `announce-wins`, `rarities` |
+| `config.yml` | `language` (`auto`, or a file of `lang/` for everybody), `sounds`, `particles`, `holograms`, `announce-wins`, `rarities` |
 | `crates/<id>.yml` | One crate each, see [docs/CRATES.md](docs/CRATES.md) |
 | `lang/<language>.yml` | All messages and menu texts in [MiniMessage](https://docs.advntr.dev/minimessage/format.html) |
 

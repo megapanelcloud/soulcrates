@@ -1,6 +1,7 @@
 //! `SoulCrates`: crates opened with keys, after the example of `CrazyCrates`. This file only
 //! starts the plugin and registers it.
 
+mod catalog;
 mod commands;
 mod config;
 mod events;
@@ -62,6 +63,7 @@ impl ConcurrentPlugin for SoulCrates {
                 if let Err(e) = ctx.player(player).close_menu() {
                     soulshale_plugin::debug!("could not close a menu: {e}");
                 }
+                events::players::restore_language(&core, ctx, player);
                 events::players::welcome(&core, ctx, player)
             })?;
         }

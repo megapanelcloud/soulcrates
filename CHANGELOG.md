@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5
+
+- Every player now reads menus, messages, help, announcements and floating texts in the language
+  of their client: German for `de_*`, English otherwise, also after a change while playing.
+- Crate files and rarities can hold texts in more than one language (`name_de`, `lore_de`, ...).
+  The shipped crates have German texts; files from an earlier version get them too, for every
+  text you have not changed.
+- `config.yml`: the new default is `language: auto`. A `config.yml` of an earlier version that
+  says `language: en_us`, the old default, follows the clients now. To keep English for everyone,
+  set `config-version: 2` and `language: en_us`. Any other language set there stays in force for
+  everyone.
+- Win announcements are written in each reader's language.
+- Placeholders are now also filled in for lines written to the console.
+
 ## 0.1.4
 
 - Fixed: a value of another plugin's placeholder, such as a nickname, was read as formatting.

@@ -7,6 +7,7 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{ItemStack, Uuid, scheduler};
 
 use super::{Kind, frame};
+use crate::catalog::Catalog;
 use crate::game::{deliver, items, open};
 use crate::logic::anim::{self, Cell, Filler, Pane, Timeline};
 use crate::logic::draw::Entry;
@@ -14,7 +15,7 @@ use crate::logic::pending::Pending;
 use crate::logic::rarity;
 use crate::logic::spec::{Animation, CrateDef, ItemSpec};
 use crate::logic::text::{escape, strip};
-use crate::state::{Catalog, Core};
+use crate::state::Core;
 
 /// Ticks the won prize stays on screen.
 const HOLD: u64 = 60;
@@ -23,19 +24,23 @@ const HOLD: u64 = 60;
 pub struct Painter {
     viewer: Uuid,
     catalog: Arc<Catalog>,
+    language: usize,
     def: Arc<CrateDef>,
     win_pane: String,
 }
 
 impl Painter {
-    /// A painter for a crate and the prizes won.
+    /// A painter for a crate and the prizes won, in the viewer's language.
     #[must_use]
-    pub fn new(viewer: Uuid, catalog: Arc<Catalog>, def: Arc<CrateDef>, pending: &Pending) -> Painter {
+    pub fn new(core: &Core, viewer: Uuid, def: &Arc<CrateDef>, pending: &Pending) -> Painter {
+        let catalog = core.catalog();
+        let language = core.language(&catalog, viewer);
+        let def = Arc::clone(catalog.edition(language).crate_of(def));
         let rarities = &catalog.settings.rarities;
         let best = pending.won.iter().max_by_key(|w| rarity::rank(rarities, &w.rarity));
         let win_pane = best.and_then(|w| rarity::find(rarities, &w.rarity)).map(|r| r.pane.clone());
         let win_pane = win_pane.unwrap_or_else(|| "minecraft:lime_stained_glass_pane".to_owned());
-        Painter { viewer, catalog, def, win_pane }
+        Painter { viewer, catalog, language, def, win_pane }
     }
 
     /// The stack of a cell.
@@ -44,14 +49,15 @@ impl Painter {
         match cell {
             Cell::Prize(index) => {
                 let prize = self.def.prizes.get(index).ok_or_else(|| Error::msg("no such prize"))?;
-                let rarities = &self.catalog.settings.rarities;
+                let edition = self.catalog.edition(self.language);
+                let rarities = &edition.rarities;
                 let lore: Vec<String> = rarity::find(rarities, &prize.rarity)
                     .map(|r| format!("<{0}>{1}</{0}>", r.color, r.name))
                     .into_iter()
                     .collect();
                 let mut icon = prize.icon.clone();
                 icon.amount = prize.items.first().map_or(1, |i| i.amount);
-                items::icon(self.viewer, &icon, &open::display_name(&self.catalog, prize), &lore)
+                items::icon(self.viewer, &icon, &open::display_name(edition, prize), &lore)
             }
             Cell::Pane(pane) => {
                 let material = match pane {
@@ -67,7 +73,7 @@ impl Painter {
                 items::pane(&material)
             }
             Cell::Box => {
-                let name = self.catalog.lang.raw("cosmic-box", &[]);
+                let name = self.catalog.edition(self.language).lang.raw("cosmic-box", &[]);
                 items::icon(self.viewer, &ItemSpec::new("minecraft:ender_chest"), &name, &[])
             }
         }
@@ -82,8 +88,8 @@ pub fn play(
     painter: Painter,
     timeline: Timeline,
 ) -> Result<()> {
-    let title =
-        painter.catalog.lang.text(player, "opening-title", &[("crate", &escape(&strip(&painter.def.name)))]);
+    let lang = &painter.catalog.edition(painter.language).lang;
+    let title = lang.text(player, "opening-title", &[("crate", &escape(&strip(&painter.def.name)))]);
     let mut menu = Menu::chest(timeline.rows, title);
     // Slots the animation never touches stay framed.
     let used: Vec<u32> = timeline.first.iter().map(|(s, _)| *s).collect();
@@ -179,5 +185,5 @@ pub fn spin(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, pendi
             _ => anim::csgo(winner, &mut filler),
         }
     });
-    play(core, ctx, player, Painter::new(player, catalog, def, pending), timeline)
+    play(core, ctx, player, Painter::new(core, player, &def, pending), timeline)
 }

@@ -1,20 +1,30 @@
 name: "<#ff8a65><bold>Ancient Crate</bold></#ff8a65>"
+name_de: "<#ff8a65><bold>Antike Kiste</bold></#ff8a65>"
 animation: wheel
 icon: ancient_debris
 slot: 15
 description:
   - "<gray>Relics from deep below."
+description_de:
+  - "<gray>Relikte aus der Tiefe."
 key:
   material: tripwire_hook
   name: "<#ff8a65><bold>Ancient Key</bold></#ff8a65>"
+  name_de: "<#ff8a65><bold>Antiker Schlüssel</bold></#ff8a65>"
   lore:
     - "<gray>Right-click an Ancient Crate with it."
+  lore_de:
+    - "<gray>Rechtsklick damit auf eine Antike Kiste."
   glint: true
 hologram:
   lines:
     - "{crate}"
     - "<gray>Right-click: <white>open</white>"
     - "<gray>Left-click: <white>prizes</white>"
+  lines_de:
+    - "{crate}"
+    - "<gray>Rechtsklick: <white>öffnen</white>"
+    - "<gray>Linksklick: <white>Gewinne</white>"
 prizes:
   quartz:
     weight: 25
@@ -46,6 +56,7 @@ prizes:
       - {material: ancient_debris, amount: 2}
   pickaxe:
     name: "<#c084fc>Excavator"
+    name_de: "<#c084fc>Ausgräber"
     weight: 3
     rarity: epic
     items:

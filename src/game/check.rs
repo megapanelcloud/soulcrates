@@ -2,8 +2,8 @@
 
 use soulshale_plugin::prelude::*;
 
+use crate::catalog::Catalog;
 use crate::game::items;
-use crate::state::Catalog;
 
 /// One line per item that cannot be built.
 pub fn items(catalog: &Catalog) -> Vec<String> {

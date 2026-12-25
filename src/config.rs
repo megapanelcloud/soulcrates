@@ -8,8 +8,8 @@ use crate::logic::yaml;
 /// The settings of the plugin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// The file in `lang/`.
-    pub language: String,
+    /// The file in `lang/` everybody reads; `None` follows each player's client.
+    pub language: Option<String>,
     /// Sounds while crates open.
     pub sounds: bool,
     /// Particles on a win.
@@ -25,7 +25,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
-            language: "en_us".to_owned(),
+            language: None,
             sounds: true,
             particles: true,
             holograms: true,
@@ -65,22 +65,26 @@ fn rarity(id: &str, node: &Yaml) -> Rarity {
 
 impl Settings {
     /// Reads the file; what it leaves out keeps its default.
-    pub fn read(text: &str) -> Result<Settings, String> {
-        let root = yaml::parse(text)?;
+    #[must_use]
+    pub fn from_yaml(root: &Yaml) -> Settings {
         let base = Settings::default();
         let flag = |key: &str, default| yaml::flag(&root[key]).unwrap_or(default);
         let language = yaml::text(&root["language"])
-            .filter(|l| l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
+            .filter(|l| l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+            .filter(|l| !l.eq_ignore_ascii_case("auto"));
+        // Up to 0.1.4 the shipped file said `en_us` when the admin had chosen nothing.
+        let old = yaml::count(&root["config-version"], u32::MAX).unwrap_or(1) < 2;
+        let language = language.filter(|l| !(old && l == "en_us"));
         let rarities: Vec<Rarity> =
             yaml::entries(&root["rarities"]).map(|(id, node)| rarity(&id, node)).collect();
-        Ok(Settings {
-            language: language.unwrap_or(base.language),
+        Settings {
+            language,
             sounds: flag("sounds", base.sounds),
             particles: flag("particles", base.particles),
             holograms: flag("holograms", base.holograms),
             announce: flag("announce-wins", base.announce),
             rarities: if rarities.is_empty() { base.rarities } else { rarities },
-        })
+        }
     }
 }
 
@@ -88,19 +92,29 @@ impl Settings {
 mod tests {
     use super::*;
 
+    fn read(text: &str) -> Settings {
+        Settings::from_yaml(&yaml::parse(text).unwrap())
+    }
+
     #[test]
     fn the_shipped_config_is_the_default() {
-        let read = Settings::read(include_str!("../defaults/config.yml")).unwrap();
-        assert_eq!(read, Settings::default());
+        assert_eq!(read(include_str!("../defaults/config.yml")), Settings::default());
+    }
+
+    #[test]
+    fn a_language_is_fixed_only_when_chosen() {
+        let language = |text: &str| read(text).language;
+        assert_eq!(language("config-version: 1\nlanguage: en_us"), None);
+        assert_eq!(language("config-version: 2\nlanguage: en_us").as_deref(), Some("en_us"));
+        assert_eq!(language("language: de_de").as_deref(), Some("de_de"));
+        assert_eq!(language("config-version: 2\nlanguage: AUTO"), None);
     }
 
     #[test]
     fn own_rarities_and_bad_values() {
-        let read = Settings::read(
-            "language: ../x\nrarities:\n  mythic: {color: 'red>', pane: red_stained_glass_pane}\n",
-        )
-        .unwrap();
-        assert_eq!(read.language, "en_us");
+        let read =
+            read("language: ../x\nrarities:\n  mythic: {color: 'red>', pane: red_stained_glass_pane}\n");
+        assert_eq!(read.language, None);
         assert_eq!(read.rarities.len(), 1);
         assert_eq!((read.rarities[0].name.as_str(), read.rarities[0].color.as_str()), ("Mythic", "white"));
         assert_eq!(read.rarities[0].pane, "minecraft:red_stained_glass_pane");

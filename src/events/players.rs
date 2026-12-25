@@ -7,7 +7,7 @@ use soulshale_plugin::{Concurrent, Uuid, event, scheduler};
 
 use crate::SoulCrates;
 use crate::game::{console, deliver, holograms, keys, wallet};
-use crate::state::Core;
+use crate::state::{Core, id};
 
 /// Hands an online player what waits for it. Runs on the player's owner.
 pub fn welcome(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
@@ -27,8 +27,36 @@ pub fn catch_up(core: &Core, ctx: &Ctx<'_>, player: Uuid) -> Result<()> {
     wallet::remember(core, ctx, player)
 }
 
+/// The data key that keeps a client's language over a plugin reload.
+const LOCALE: &str = "locale";
+
+/// Reads the language kept from before, when the client has not said it in this run.
+pub fn restore_language(core: &Core, ctx: &Ctx<'_>, player: Uuid) {
+    if core.readers.get(id(player)).is_some() {
+        return;
+    }
+    match ctx.entity(player).get_data::<String>(LOCALE) {
+        Ok(Some(locale)) => {
+            core.readers.set(id(player), &locale);
+        }
+        Ok(None) => {}
+        Err(e) => soulshale_plugin::debug!("could not read a player's language: {e}"),
+    }
+}
+
 /// Registers the handlers.
 pub fn register(load: &mut Load<SoulCrates, Concurrent>) -> Result<()> {
+    // Sent as the player joins and on every change.
+    load.on::<event::PlayerClientOptions>().handle(|this, _, e| {
+        let (core, player, locale) = (Arc::clone(&this.core), e.player(), e.locale().to_owned());
+        let changed = core.readers.set(id(player), &locale);
+        // A moment later: at the join the player's data cannot be written yet.
+        scheduler::run_on(Owner::of_entity(player), 1, move |ctx| {
+            ctx.entity(player).put_data(LOCALE, locale)?;
+            if changed { holograms::show(&core, player) } else { Ok(()) }
+        })?;
+        Ok(())
+    })?;
     load.on::<event::PlayerJoin>().handle(|this, _, e| {
         let (core, player) = (Arc::clone(&this.core), e.player());
         // A moment later: the client has loaded the world and permissions are there.

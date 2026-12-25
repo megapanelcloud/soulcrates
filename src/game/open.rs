@@ -9,6 +9,7 @@ use soulshale_plugin::abi::players::player_flag;
 use soulshale_plugin::prelude::*;
 use soulshale_plugin::{BlockPos, ItemStack, Player, Uuid, scheduler};
 
+use crate::catalog::{Catalog, Edition};
 use crate::game::{deliver, items, wallet};
 use crate::logic::booking::{self, Purse};
 use crate::logic::draw::{self, Entry};
@@ -18,7 +19,7 @@ use crate::logic::spec::{Animation, CrateDef, Prize};
 use crate::logic::spot::Wins;
 use crate::logic::text::{self, title_case};
 use crate::menus;
-use crate::state::{Catalog, Core};
+use crate::state::Core;
 use crate::storage::DataFile;
 
 /// Where an opening was asked for.
@@ -40,19 +41,20 @@ pub fn request(core: &Arc<Core>, player: Uuid, crate_id: &str, via: Via) -> Resu
     Ok(())
 }
 
-fn refuse(catalog: &Catalog, player: Uuid, key: &str, values: &[(&str, &str)]) -> Result<()> {
-    Player::new(player).send(catalog.lang.message(player, key, values))
+fn refuse(edition: &Edition, player: Uuid, key: &str, values: &[(&str, &str)]) -> Result<()> {
+    Player::new(player).send(edition.lang.message(player, key, values))
 }
 
 /// Whether the player may start something now; tells why not.
 pub fn ready(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, catalog: &Catalog) -> Result<bool> {
     let subject = Player::new(player);
+    let edition = core.edition(catalog, player);
     if !subject.has_permission("soulcrates.open")? {
-        refuse(catalog, player, "no-permission", &[])?;
+        refuse(edition, player, "no-permission", &[])?;
         return Ok(false);
     }
     if menus::is_opening(core, player) {
-        refuse(catalog, player, "already-open", &[])?;
+        refuse(edition, player, "already-open", &[])?;
         return Ok(false);
     }
     // An earlier prize is handed out first, so only one is ever owed.
@@ -60,7 +62,7 @@ pub fn ready(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, catalog: &Catalog) -
         return Ok(false);
     }
     if !wallet::alive(ctx, player) || subject.info()?.game_mode == game_mode::SPECTATOR {
-        refuse(catalog, player, "not-now", &[])?;
+        refuse(edition, player, "not-now", &[])?;
         return Ok(false);
     }
     Ok(true)
@@ -73,7 +75,7 @@ const QUICK_PAUSE: Duration = Duration::from_millis(700);
 pub fn open(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, via: Via) -> Result<()> {
     let catalog = core.catalog();
     let Some(def) = catalog.find(crate_id).cloned() else {
-        return refuse(&catalog, player, "unknown-crate", &[("crate", crate_id)]);
+        return refuse(core.edition(&catalog, player), player, "unknown-crate", &[("crate", crate_id)]);
     };
     // A held mouse button clicks again and again; without a menu nothing else would stop it.
     if def.animation == Animation::Quick
@@ -116,7 +118,9 @@ fn present(
     match def.animation {
         Animation::Quick => {
             if let (Via::Block(pos), Some(best)) = (via, pending.won.first()) {
-                crate::game::holograms::pop(ctx, player, pos, best)?;
+                let catalog = core.catalog();
+                let name = deliver::prize_name(core.edition(&catalog, player), &def.id, best);
+                crate::game::holograms::pop(ctx, player, pos, &name, best)?;
             }
             deliver::deliver(core, ctx, player, true)?;
             Ok(())
@@ -195,15 +199,23 @@ fn release(core: &Core, def: &CrateDef, drawn: &[usize]) {
 
 /// A prize's name in the colour of its rarity, unless it brings its own.
 #[must_use]
-pub fn display_name(catalog: &Catalog, prize: &Prize) -> String {
+pub fn display_name(edition: &Edition, prize: &Prize) -> String {
     let amount = prize.items.first().map_or(1, |i| i.amount);
     let mut name = prize.name.clone();
-    // `16× Bread` for a prize that is named after its item.
-    if amount > 1 && prize.items.len() == 1 && name == title_case(&prize.icon.material) {
-        name = format!("{amount}× {name}");
+    if name == title_case(&prize.icon.material) {
+        // A prize named after its item: the client has that name in its own language.
+        if !edition.code.starts_with("en")
+            && let Some(key) = items::translation_key(&prize.icon.material)
+        {
+            name = format!("<lang:{key}>");
+        }
+        // `16× Bread`.
+        if amount > 1 && prize.items.len() == 1 {
+            name = format!("{amount}× {name}");
+        }
     }
-    match rarity::find(&catalog.settings.rarities, &prize.rarity) {
-        Some(r) if !name.starts_with('<') => format!("<{0}>{name}</{0}>", r.color),
+    match rarity::find(&edition.rarities, &prize.rarity) {
+        Some(r) if !prize.name.starts_with('<') => format!("<{0}>{name}</{0}>", r.color),
         _ => name,
     }
 }
@@ -217,7 +229,7 @@ fn won(core: &Core, catalog: &Catalog, prize: &Prize, player: Uuid) -> Result<Wo
     let rarity = rarity::find(&catalog.settings.rarities, &prize.rarity);
     Ok(Won {
         prize: prize.id.clone(),
-        name: display_name(catalog, prize),
+        name: display_name(catalog.default_edition(), prize),
         rarity: prize.rarity.clone(),
         announce: prize.announce.unwrap_or_else(|| rarity.is_some_and(|r| r.announce)),
         items: stacks.iter().map(ItemStack::to_nbt).collect::<Result<_>>()?,
@@ -254,7 +266,8 @@ pub fn perform(
     }
     let needed = if openings > 1 { 1 } else { def.most_stacks().min(36) };
     if wallet::free_slots(ctx, player)? < needed {
-        refuse(&catalog, player, "no-free-slots", &[("slots", &needed.to_string())])?;
+        let edition = core.edition(&catalog, player);
+        refuse(edition, player, "no-free-slots", &[("slots", &needed.to_string())])?;
         return Ok(None);
     }
     let (mut entries, player_won) = entries(core, ctx, player, def)?;
@@ -265,7 +278,9 @@ pub fn perform(
     }
     if drawn.is_empty() || short < draws {
         release(core, def, &drawn);
-        refuse(&catalog, player, "no-prizes", &[("crate", &def.name)])?;
+        let edition = core.edition(&catalog, player);
+        let name = edition.find(&def.id).map_or(&def.name, |shown| &shown.name);
+        refuse(edition, player, "no-prizes", &[("crate", name)])?;
         return Ok(None);
     }
     let paid = pay(core, ctx, player, def, purse.map(|p| p.0), &drawn, openings);
@@ -330,12 +345,14 @@ pub fn lacking(core: &Core, ctx: &Ctx<'_>, player: Uuid, def: &CrateDef, need: u
     let catalog = core.catalog();
     deliver::sound(ctx, &catalog, player, "minecraft:entity.villager.no", 1.0);
     let (need, have) = (need.to_string(), have.to_string());
+    let edition = core.edition(&catalog, player);
+    let shown: &CrateDef = edition.find(&def.id).map_or(def, |shown| shown);
     let values = [
         ("need", need.as_str()),
         ("have", have.as_str()),
-        ("key", crate::game::keys::key_name(def)),
-        ("crate", def.name.as_str()),
+        ("key", crate::game::keys::key_name(shown)),
+        ("crate", shown.name.as_str()),
     ];
     let invalid = wallet::invalid_keys(core, ctx, player, &def.id)?;
-    refuse(&catalog, player, if invalid { "key-invalid" } else { "no-key" }, &values)
+    refuse(edition, player, if invalid { "key-invalid" } else { "no-key" }, &values)
 }

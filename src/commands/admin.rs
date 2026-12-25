@@ -8,12 +8,12 @@ use soulshale_plugin::{Invocation, Player, scheduler};
 use super::player::found;
 use super::{Node, Replier, crate_arg, literal, name_arg};
 use crate::SoulCrates;
+use crate::catalog::Catalog;
 use crate::events::players;
 use crate::game::open::{self, Via};
 use crate::game::{check, holograms};
 use crate::logic::text::escape;
 use crate::menus;
-use crate::state::Catalog;
 
 fn force_open(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let to = Replier::of(inv);
@@ -33,8 +33,9 @@ fn list(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let to = Replier::of(inv);
     let catalog = this.core.catalog();
     let spots = this.core.data().spots.clone();
+    let edition = to.edition(&this.core, &catalog);
     to.say(&this.core, "list-header", &[])?;
-    for def in &catalog.crates {
+    for def in &edition.crates {
         let prizes = def.prizes.len().to_string();
         let blocks = spots.iter().filter(|s| s.crate_id == def.id).count().to_string();
         let kind = format!("{:?}", def.animation).to_lowercase();
@@ -45,7 +46,7 @@ fn list(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
             ("prizes", &prizes),
             ("blocks", &blocks),
         ];
-        to.line(&catalog.lang.raw("list-line", &values))?;
+        to.line(&edition.lang.raw("list-line", &values))?;
     }
     Ok(1)
 }

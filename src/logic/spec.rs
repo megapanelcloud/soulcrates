@@ -105,12 +105,11 @@ pub struct CrateDef {
 }
 
 impl CrateDef {
-    /// Reads a crate file. Problems that only drop a part are added to `notes`.
-    pub fn read(id: &str, text: &str, notes: &mut Vec<String>) -> Result<CrateDef, String> {
+    /// Reads a parsed crate file. Problems that only drop a part are added to `notes`.
+    pub fn from_yaml(id: &str, root: &Yaml, notes: &mut Vec<String>) -> Result<CrateDef, String> {
         if !is_id(id) {
             return Err("the file name may only hold a-z, 0-9, '-' and '_' (at most 40)".to_owned());
         }
-        let root = yaml::parse(text)?;
         let animation = match yaml::text(&root["animation"]) {
             None => Animation::default(),
             Some(name) => Animation::parse(&name).ok_or_else(|| format!("unknown animation '{name}'"))?,
@@ -223,6 +222,10 @@ fn prize(id: &str, node: &Yaml) -> Result<Prize, String> {
 mod tests {
     use super::*;
 
+    fn read(id: &str, text: &str, notes: &mut Vec<String>) -> Result<CrateDef, String> {
+        CrateDef::from_yaml(id, &yaml::parse(text)?, notes)
+    }
+
     const FILE: &str = r#"
 name: "<gold>Vote"
 animation: wheel
@@ -248,7 +251,7 @@ prizes:
     #[test]
     fn a_crate_file_is_read() {
         let mut notes = Vec::new();
-        let def = CrateDef::read("vote", FILE, &mut notes).unwrap();
+        let def = read("vote", FILE, &mut notes).unwrap();
         assert_eq!(def.animation, Animation::Wheel);
         assert_eq!((def.keys_per_open, def.hologram.len(), def.hologram_height), (2, 2, 2.0));
         assert_eq!(def.prizes.len(), 2);
@@ -262,9 +265,9 @@ prizes:
     #[test]
     fn broken_crates_are_refused() {
         let mut notes = Vec::new();
-        assert!(CrateDef::read("Vote!", FILE, &mut notes).is_err());
-        assert!(CrateDef::read("a", "animation: quad\n", &mut notes).is_err());
-        assert!(CrateDef::read("a", "name: x\n", &mut notes).is_err());
-        assert!(CrateDef::read("a", ": : :", &mut notes).is_err());
+        assert!(read("Vote!", FILE, &mut notes).is_err());
+        assert!(read("a", "animation: quad\n", &mut notes).is_err());
+        assert!(read("a", "name: x\n", &mut notes).is_err());
+        assert!(read("a", ": : :", &mut notes).is_err());
     }
 }

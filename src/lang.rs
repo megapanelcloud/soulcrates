@@ -7,6 +7,7 @@ use soulshale_plugin::Uuid;
 
 use crate::placeholders::shown;
 
+use crate::logic::language::family;
 use crate::logic::text::fill;
 use crate::logic::yaml;
 
@@ -31,7 +32,11 @@ impl Lang {
     #[must_use]
     pub fn load(language: &str, file: Option<&str>, problems: &mut Vec<String>) -> Lang {
         let mut lang = Lang::default();
-        let built_in = |name: &str| BUILT_IN.iter().find(|(n, _)| *n == name).map(|(_, t)| *t);
+        // A file of `de_at` starts from the built-in German.
+        let built_in = |name: &str| {
+            let same = BUILT_IN.iter().find(|(n, _)| family(n) == family(name));
+            same.map(|(_, t)| *t)
+        };
         for text in [built_in("en_us"), built_in(language), file].into_iter().flatten() {
             if let Err(e) = lang.add(text) {
                 problems.push(format!("lang/{language}.yml cannot be read: {e}"));

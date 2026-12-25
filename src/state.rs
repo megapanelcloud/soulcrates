@@ -8,56 +8,16 @@ use std::time::{Duration, Instant};
 
 use soulshale_plugin::{FakeEntity, Uuid, World, WorldHandle};
 
-use crate::config::Settings;
-use crate::lang::Lang;
+use crate::catalog::{Catalog, Edition};
 use crate::logic::flights::{Flight, Flights};
+use crate::logic::language::Readers;
 use crate::logic::ledger::Ledger;
 use crate::logic::pending::Won;
 use crate::logic::random::Rng;
 use crate::logic::seal::{self, Issue, Seals};
-use crate::logic::spec::CrateDef;
 use crate::logic::spot::{self, Spot, Wins};
 use crate::menus::Session;
 use crate::storage::{DataFile, Storage};
-
-/// Everything read from the files. Replaced as a whole on reload.
-pub struct Catalog {
-    /// `config.yml`.
-    pub settings: Settings,
-    /// The texts.
-    pub lang: Lang,
-    /// The crates by id.
-    pub crates: Vec<Arc<CrateDef>>,
-}
-
-impl Catalog {
-    /// The crate with an id.
-    #[must_use]
-    pub fn find(&self, id: &str) -> Option<&Arc<CrateDef>> {
-        self.crates.iter().find(|c| c.id.eq_ignore_ascii_case(id))
-    }
-
-    /// Reads all files. Broken parts are left out and listed.
-    pub fn read(storage: &Storage, problems: &mut Vec<String>) -> Catalog {
-        let settings = storage.config().and_then(|text| Settings::read(&text)).unwrap_or_else(|e| {
-            problems.push(format!("config.yml: {e}"));
-            Settings::default()
-        });
-        let file = storage.language(&settings.language).unwrap_or_else(|e| {
-            problems.push(e);
-            None
-        });
-        let lang = Lang::load(&settings.language, file.as_deref(), problems);
-        let mut crates = Vec::new();
-        for (id, text) in storage.crates(problems) {
-            match CrateDef::read(&id, &text, problems) {
-                Ok(def) => crates.push(Arc::new(def)),
-                Err(e) => problems.push(format!("crate {id}: {e}")),
-            }
-        }
-        Catalog { settings, lang, crates }
-    }
-}
 
 /// The server-wide data.
 #[derive(Default)]
@@ -95,8 +55,10 @@ pub struct Core {
     pub flights: Mutex<Flights<Flight>>,
     /// Prize commands that wait for the player's data to reach the disk.
     pub commands: Mutex<Flights<Vec<Won>>>,
-    /// The floating texts above crates.
-    pub holograms: Mutex<Vec<Arc<FakeEntity>>>,
+    /// The floating texts above crates, each once for every language.
+    pub holograms: Mutex<Vec<Vec<Arc<FakeEntity>>>>,
+    /// The client language of each player.
+    pub readers: Readers,
     /// When each player last did something that has a pause.
     recent: Mutex<HashMap<(u128, &'static str), Instant>>,
     /// Players with a crafting table open.
@@ -140,6 +102,7 @@ impl Core {
             flights: Mutex::default(),
             commands: Mutex::default(),
             holograms: Mutex::default(),
+            readers: Readers::default(),
             recent: Mutex::default(),
             tables: Mutex::default(),
             sessions: Mutex::default(),
@@ -163,10 +126,23 @@ impl Core {
 
     /// Drops what is remembered about a player who left.
     pub fn forget(&self, player: Uuid) {
+        self.readers.forget(id(player));
         lock(&self.sessions).remove(&id(player));
         lock(&self.tables).remove(&id(player));
         lock(&self.stats).remove(&id(player));
         lock(&self.recent).retain(|(who, _), _| *who != id(player));
+    }
+
+    /// Which of the catalog's languages a player reads.
+    #[must_use]
+    pub fn language(&self, catalog: &Catalog, player: Uuid) -> usize {
+        catalog.edition_for(self.readers.get(id(player)).as_deref())
+    }
+
+    /// The texts and crates as a player reads them.
+    #[must_use]
+    pub fn edition<'a>(&self, catalog: &'a Catalog, player: Uuid) -> &'a Edition {
+        catalog.edition(self.language(catalog, player))
     }
 
     /// The loaded crates.

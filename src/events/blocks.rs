@@ -37,7 +37,7 @@ fn preview(core: &Arc<Core>, player: Uuid, crate_id: &str) -> Result<()> {
     }
     let catalog = core.catalog();
     if !Player::new(player).has_permission("soulcrates.preview")? {
-        let text = catalog.lang.message(player, "no-permission", &[]);
+        let text = core.edition(&catalog, player).lang.message(player, "no-permission", &[]);
         return Player::new(player).send(text);
     }
     let core = Arc::clone(core);
@@ -79,12 +79,13 @@ fn broken(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, world: WorldHandle, pos
     let catalog = core.catalog();
     let subject = Player::new(player);
     if !removing(ctx, player)? {
-        subject.send(catalog.lang.message(subject.uuid(), "protected", &[]))?;
+        let lang = &core.edition(&catalog, player).lang;
+        subject.send(lang.message(player, "protected", &[]))?;
         return Ok(false);
     }
     core.data().spots.retain(|s| *s != found);
     core.save(DataFile::Locations);
-    subject.send(catalog.lang.message(subject.uuid(), "unset-done", &[]))?;
+    subject.send(core.edition(&catalog, player).lang.message(player, "unset-done", &[]))?;
     let core = Arc::clone(core);
     scheduler::run_on(Owner::Global, 0, move |_| holograms::rebuild(&core))?;
     Ok(true)

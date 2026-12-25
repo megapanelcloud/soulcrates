@@ -6,6 +6,7 @@ use soulshale_plugin::prelude::*;
 use soulshale_plugin::{ItemStack, Uuid};
 
 use super::{Kind, Press, frame, overview};
+use crate::catalog::{Catalog, Edition};
 use crate::game::open::{self, Via};
 use crate::game::{deliver, items};
 use crate::logic::booking::{self, Scope};
@@ -13,7 +14,7 @@ use crate::logic::draw::{self, Entry};
 use crate::logic::rarity;
 use crate::logic::spec::{CrateDef, ItemSpec, Prize};
 use crate::logic::text::{escape, strip};
-use crate::state::{Catalog, Core};
+use crate::state::Core;
 
 const PER_PAGE: usize = 28;
 
@@ -44,15 +45,15 @@ fn slot_of(index: usize) -> u32 {
 
 /// The lore of a prize: rarity, chance and what is left of it.
 fn lore(
-    catalog: &Catalog,
+    edition: &Edition,
     prize: &Prize,
     entry: &Entry,
     chance: f64,
     limit: Option<(Scope, u32)>,
 ) -> Vec<String> {
-    let lang = &catalog.lang;
+    let lang = &edition.lang;
     let mut lore: Vec<String> = Vec::new();
-    if let Some(r) = rarity::find(&catalog.settings.rarities, &prize.rarity) {
+    if let Some(r) = rarity::find(&edition.rarities, &prize.rarity) {
         let tag = format!("<{0}>{1}</{0}>", r.color, r.name);
         lore.push(lang.raw("preview-rarity", &[("rarity", &tag)]));
     }
@@ -95,7 +96,8 @@ pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page:
     let Some(def) = catalog.find(crate_id) else {
         return Ok(());
     };
-    let lang = &catalog.lang;
+    let edition = core.edition(&catalog, player);
+    let (lang, def) = (&edition.lang, edition.crate_of(def));
     let (entries, player_won) = open::entries(core, ctx, player, def)?;
     let wins = core.data().wins.clone();
     let chances = draw::chances(&entries);
@@ -112,7 +114,7 @@ pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page:
         else {
             continue;
         };
-        let name = open::display_name(&catalog, prize);
+        let name = open::display_name(edition, prize);
         let mut icon = prize.icon.clone();
         // Enchantments of the given item show on the icon.
         if icon.enchantments.is_empty()
@@ -124,7 +126,7 @@ pub fn show(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, crate_id: &str, page:
         let everyone = wins.get(&(def.id.clone(), prize.id.clone())).copied().unwrap_or(0);
         let own = player_won.get(*index).copied().unwrap_or(0);
         let limit = booking::binding(prize.limit_player, own, prize.limit_server, everyone);
-        let lore = lore(&catalog, prize, entry, *chance, limit);
+        let lore = lore(edition, prize, entry, *chance, limit);
         menu = menu.set(slot_of(place), items::icon(player, &icon, &name, &lore)?);
     }
     menu = menu.set(bar.back, button(player, "minecraft:arrow", &lang.raw("menu-back", &[]), &[])?);

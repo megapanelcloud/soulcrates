@@ -2,6 +2,7 @@
 # Every key of this file is explained in docs/CRATES.md.
 
 name: "<#6ee7a0><bold>Starter Crate</bold></#6ee7a0>"
+name_de: "<#6ee7a0><bold>Starterkiste</bold></#6ee7a0>"
 # How it opens: csgo, roulette, wheel, wonder, quick or cosmic.
 animation: roulette
 # Icon and place in the /crates menu.
@@ -9,12 +10,17 @@ icon: chest
 slot: 10
 description:
   - "<gray>Supplies for your first days."
+description_de:
+  - "<gray>Vorräte für deine ersten Tage."
 # The key item. Players can also hold virtual keys.
 key:
   material: tripwire_hook
   name: "<#6ee7a0><bold>Starter Key</bold></#6ee7a0>"
+  name_de: "<#6ee7a0><bold>Starterschlüssel</bold></#6ee7a0>"
   lore:
     - "<gray>Right-click a Starter Crate with it."
+  lore_de:
+    - "<gray>Rechtsklick damit auf eine Starterkiste."
   glint: true
 # Floating text above the crate's blocks.
 hologram:
@@ -22,6 +28,10 @@ hologram:
     - "{crate}"
     - "<gray>Right-click: <white>open</white>"
     - "<gray>Left-click: <white>prizes</white>"
+  lines_de:
+    - "{crate}"
+    - "<gray>Rechtsklick: <white>öffnen</white>"
+    - "<gray>Linksklick: <white>Gewinne</white>"
 prizes:
   bread:
     weight: 30
@@ -42,6 +52,7 @@ prizes:
       - {material: iron_ingot, amount: 12}
   iron_tools:
     name: "<#6ee7a0>Iron Tool Set"
+    name_de: "<#6ee7a0>Eisenwerkzeug-Set"
     weight: 7
     rarity: rare
     icon: iron_pickaxe

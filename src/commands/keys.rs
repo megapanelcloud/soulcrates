@@ -40,8 +40,12 @@ fn target(core: &Core, to: Replier, name: &str) -> Result<Option<Target>> {
     Ok(None)
 }
 
-fn kind_word(core: &Core, kind: Kind) -> String {
-    core.catalog().lang.raw(&format!("type-{}", kind.name()), &[])
+/// The words for a kind of key and for a crate's key, as `to` reads them.
+fn words(core: &Core, to: Replier, def: &Arc<CrateDef>, kind: Kind) -> (String, String) {
+    let catalog = core.catalog();
+    let edition = to.edition(core, &catalog);
+    let kind = edition.lang.raw(&format!("type-{}", kind.name()), &[]);
+    (kind, key_name(edition.crate_of(def)).to_owned())
 }
 
 /// Gives keys to a player, online or not, and tells the sender.
@@ -54,7 +58,7 @@ fn give_to(
     count: u32,
 ) -> Result<()> {
     let count_text = count.to_string();
-    let type_word = kind_word(core, kind);
+    let (type_word, key_word) = words(core, to, def, kind);
     let (name, message) = match target {
         Target::Online(player, name) => {
             let (core, def) = (Arc::clone(core), Arc::clone(def));
@@ -69,7 +73,7 @@ fn give_to(
         }
     };
     let values =
-        [("player", name.as_str()), ("amount", &count_text), ("type", &type_word), ("key", key_name(def))];
+        [("player", name.as_str()), ("amount", &count_text), ("type", &type_word), ("key", &key_word)];
     to.say(core, message, &values)
 }
 
@@ -103,9 +107,8 @@ fn give_all(this: &SoulCrates, inv: &Invocation<'_>, kind: Kind) -> Result<i32> 
         given += 1;
     }
     let (count, given) = (count.to_string(), given.to_string());
-    let type_word = kind_word(&this.core, kind);
-    let values =
-        [("amount", count.as_str()), ("count", &given), ("type", &type_word), ("key", key_name(&def))];
+    let (type_word, key_word) = words(&this.core, to, &def, kind);
+    let values = [("amount", count.as_str()), ("count", &given), ("type", &type_word), ("key", &key_word)];
     to.say(&this.core, "given-all", &values)?;
     Ok(1)
 }
@@ -119,7 +122,7 @@ fn take(this: &SoulCrates, inv: &Invocation<'_>, kind: Kind) -> Result<i32> {
         return Ok(0);
     };
     let count = amount_of(inv);
-    let type_word = kind_word(&this.core, kind);
+    let (type_word, key_word) = words(&this.core, to, &def, kind);
     match target {
         Target::Online(player, name) => {
             let core = Arc::clone(&this.core);
@@ -130,24 +133,16 @@ fn take(this: &SoulCrates, inv: &Invocation<'_>, kind: Kind) -> Result<i32> {
                     return to.say(&core, "not-enough-to-take", &[("player", &name), ("have", &have)]);
                 }
                 let taken = keys::take(&core, ctx, player, &def.id, kind, count)?.to_string();
-                let values = [
-                    ("player", name.as_str()),
-                    ("amount", &taken),
-                    ("type", &type_word),
-                    ("key", key_name(&def)),
-                ];
+                let values =
+                    [("player", name.as_str()), ("amount", &taken), ("type", &type_word), ("key", &key_word)];
                 to.say(&core, "taken", &values)
             })?;
         }
         Target::Offline(player, name) => {
             keys::keep_for_later(&this.core, player, &def.id, kind, -i64::from(count));
             let count = count.to_string();
-            let values = [
-                ("player", name.as_str()),
-                ("amount", &count),
-                ("type", &type_word),
-                ("key", key_name(&def)),
-            ];
+            let values =
+                [("player", name.as_str()), ("amount", &count), ("type", &type_word), ("key", &key_word)];
             to.say(&this.core, "taken-offline", &values)?;
         }
     }
@@ -184,7 +179,9 @@ fn transfer(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
             Ok(true) => {}
             Ok(false) => {
                 let have = crate::game::wallet::balance(ctx, from, &def.id)?.to_string();
-                return to.say(&core, "not-enough-to-transfer", &[("have", &have), ("crate", &def.name)]);
+                let catalog = core.catalog();
+                let name = &to.edition(&core, &catalog).crate_of(&def).name;
+                return to.say(&core, "not-enough-to-transfer", &[("have", &have), ("crate", name)]);
             }
             Err(e) => {
                 to.say(&core, "transfer-failed", &[])?;
@@ -192,7 +189,8 @@ fn transfer(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32>
             }
         }
         let count = count.to_string();
-        let values = [("amount", count.as_str()), ("key", key_name(&def)), ("player", &receiver_name)];
+        let (_, key_word) = words(&core, to, &def, Kind::Virtual);
+        let values = [("amount", count.as_str()), ("key", &key_word), ("player", &receiver_name)];
         to.say(&core, "transferred", &values)
     })?;
     Ok(1)
@@ -222,7 +220,8 @@ pub fn offline_keys(core: &Arc<Core>, to: Replier, name: &str) -> Result<()> {
                 })
                 .collect();
             to.say(&core, "keys-header", &[("player", &name)])?;
-            key_lines(&catalog, &rows).iter().try_for_each(|line| to.line(line))
+            let edition = to.edition(&core, &catalog);
+            key_lines(&catalog, edition, &rows).iter().try_for_each(|line| to.line(line))
         });
         if let Err(e) = listed {
             soulshale_plugin::warn!("could not list the keys of {name}: {e}");

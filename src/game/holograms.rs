@@ -46,6 +46,7 @@ pub fn rebuild(core: &Core) -> Result<()> {
     }
     let spots = core.data().spots.clone();
     let players = online()?;
+    let readers: Vec<usize> = players.iter().map(|p| core.language(&catalog, *p)).collect();
     let mut shown = Vec::new();
     for spot in spots {
         let Some(def) = catalog.find(&spot.crate_id) else {
@@ -57,32 +58,62 @@ pub fn rebuild(core: &Core) -> Result<()> {
         if def.hologram.is_empty() {
             continue;
         }
-        let lines: Vec<String> = def.hologram.iter().map(|l| fill(l, &[("crate", &def.name)])).collect();
         let (x, y, z) = spot.pos;
         let pos =
             Vec3 { x: f64::from(x) + 0.5, y: f64::from(y) + def.hologram_height, z: f64::from(z) + 0.5 };
         let at = Location { world: world.0, pos, yaw: 0.0, pitch: 0.0 };
-        let text = placeholders::shown(None, lines.join("<reset><newline>"));
-        let entity = spawn("minecraft:text_display", at, &text_display("text", &text)?)?;
-        entity.show(&PlayerView::for_all(&players))?;
-        shown.push(Arc::new(entity));
+        let texts: Vec<String> = (0..catalog.editions())
+            .map(|i| {
+                let def = catalog.edition(i).crate_of(def);
+                let lines: Vec<String> =
+                    def.hologram.iter().map(|l| fill(l, &[("crate", &def.name)])).collect();
+                placeholders::shown(None, lines.join("<reset><newline>"))
+            })
+            .collect();
+        // One entity per text: languages that read the same share it.
+        let mut hologram: Vec<Arc<FakeEntity>> = Vec::new();
+        for (i, text) in texts.iter().enumerate() {
+            let same = texts.iter().position(|t| t == text).and_then(|first| hologram.get(first));
+            let entity = if let Some(same) = same.filter(|_| hologram.len() == i) {
+                Arc::clone(same)
+            } else {
+                let entity = spawn("minecraft:text_display", at, &text_display("text", text)?)?;
+                let viewers: Vec<Uuid> = players
+                    .iter()
+                    .zip(&readers)
+                    .filter(|(_, reads)| texts.get(**reads) == Some(text))
+                    .map(|(player, _)| *player)
+                    .collect();
+                entity.show(&PlayerView::for_all(&viewers))?;
+                Arc::new(entity)
+            };
+            hologram.push(entity);
+        }
+        shown.push(hologram);
     }
     lock(&core.holograms).extend(shown);
     Ok(())
 }
 
-/// Lets a player who joined see the holograms.
+/// Lets a player see the holograms in their language.
 pub fn show(core: &Core, player: Uuid) -> Result<()> {
     let view = PlayerView::of(player);
+    let language = core.language(&core.catalog(), player);
     let all = lock(&core.holograms).clone();
-    for entity in all {
-        entity.show(&view)?;
+    for hologram in all {
+        let Some(mine) = hologram.get(language).or_else(|| hologram.first()) else {
+            continue;
+        };
+        for other in hologram.iter().filter(|other| !Arc::ptr_eq(other, mine)) {
+            other.hide(&view)?;
+        }
+        mine.show(&view)?;
     }
     Ok(())
 }
 
 /// Shows the won item and its name above the crate for two seconds.
-pub fn pop(ctx: &Ctx<'_>, player: Uuid, pos: BlockPos, won: &Won) -> Result<()> {
+pub fn pop(ctx: &Ctx<'_>, player: Uuid, pos: BlockPos, name: &str, won: &Won) -> Result<()> {
     let world = ctx.player(player).entity().location()?.world;
     let at = |height: f64| Location {
         world,
@@ -90,7 +121,7 @@ pub fn pop(ctx: &Ctx<'_>, player: Uuid, pos: BlockPos, won: &Won) -> Result<()> 
         yaw: 0.0,
         pitch: 0.0,
     };
-    let name = text_display("text", &won.name)?;
+    let name = text_display("text", name)?;
     let mut shown = vec![spawn("minecraft:text_display", at(1.0), &name)?];
     if let Some(nbt) = won.items.first() {
         let stack = ItemStack::from_nbt(nbt)?;

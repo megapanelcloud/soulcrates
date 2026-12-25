@@ -1,20 +1,30 @@
 name: "<#5ad1e6><bold>Treasure Crate</bold></#5ad1e6>"
+name_de: "<#5ad1e6><bold>Schatzkiste</bold></#5ad1e6>"
 animation: wonder
 icon: heart_of_the_sea
 slot: 14
 description:
   - "<gray>Pulled up from a sunken ship."
+description_de:
+  - "<gray>Aus einem gesunkenen Schiff geborgen."
 key:
   material: tripwire_hook
   name: "<#5ad1e6><bold>Treasure Key</bold></#5ad1e6>"
+  name_de: "<#5ad1e6><bold>Schatzschlüssel</bold></#5ad1e6>"
   lore:
     - "<gray>Right-click a Treasure Crate with it."
+  lore_de:
+    - "<gray>Rechtsklick damit auf eine Schatzkiste."
   glint: true
 hologram:
   lines:
     - "{crate}"
     - "<gray>Right-click: <white>open</white>"
     - "<gray>Left-click: <white>prizes</white>"
+  lines_de:
+    - "{crate}"
+    - "<gray>Rechtsklick: <white>öffnen</white>"
+    - "<gray>Linksklick: <white>Gewinne</white>"
 prizes:
   cod:
     weight: 26
@@ -41,6 +51,7 @@ prizes:
       - {material: nautilus_shell, amount: 4}
   rod:
     name: "<#5ab8ff>Angler's Rod"
+    name_de: "<#5ab8ff>Anglerrute"
     weight: 7
     rarity: rare
     items:
@@ -54,6 +65,7 @@ prizes:
       - heart_of_the_sea
   trident:
     name: "<#fbbf24>Captain's Trident"
+    name_de: "<#fbbf24>Dreizack des Kapitäns"
     weight: 0.5
     rarity: legendary
     items:

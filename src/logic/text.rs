@@ -42,6 +42,17 @@ pub fn title_case(id: &str) -> String {
         .join(" ")
 }
 
+/// The key of a translated name as an item component writes it: `{translate:"item.minecraft.bread"}`.
+#[must_use]
+pub fn translate_key(component: &str) -> Option<&str> {
+    let (_, rest) = component.split_once("translate")?;
+    let (_, value) = rest.split_once(':')?;
+    let value = value.trim_start().strip_prefix(['"', '\''])?;
+    let (key, _) = value.split_once(['"', '\''])?;
+    let plain = key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._".contains(&b));
+    (plain && !key.is_empty()).then_some(key)
+}
+
 /// Whether a crate, prize or location id is safe in file names, data keys and commands.
 #[must_use]
 pub fn is_id(id: &str) -> bool {
@@ -171,6 +182,17 @@ mod tests {
         assert_eq!(command_name("execute as 0-1 run experience add @s 200"), "experience");
         assert_eq!(command_name("say I run fast"), "say");
         assert_eq!(command_name(""), "");
+    }
+
+    #[test]
+    fn the_translation_key_of_an_item_name() {
+        assert_eq!(translate_key(r#"{translate:"item.minecraft.bread"}"#), Some("item.minecraft.bread"));
+        assert_eq!(
+            translate_key(r#"{"translate": "block.minecraft.oak_log"}"#),
+            Some("block.minecraft.oak_log")
+        );
+        assert_eq!(translate_key(r#"{translate:'a<b'}"#), None);
+        assert_eq!(translate_key(r#"{text:"Bread"}"#), None);
     }
 
     #[test]

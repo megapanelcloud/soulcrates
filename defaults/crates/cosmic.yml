@@ -1,4 +1,5 @@
 name: "<gradient:#ff9ad5:#9ad0ff><bold>Cosmic Crate</bold></gradient>"
+name_de: "<gradient:#ff9ad5:#9ad0ff><bold>Kosmische Kiste</bold></gradient>"
 animation: cosmic
 icon: ender_chest
 slot: 16
@@ -6,17 +7,26 @@ slot: 16
 picks: 3
 description:
   - "<gray>Pick three boxes among the stars."
+description_de:
+  - "<gray>Wähle drei Boxen zwischen den Sternen."
 key:
   material: tripwire_hook
   name: "<gradient:#ff9ad5:#9ad0ff><bold>Cosmic Key</bold></gradient>"
+  name_de: "<gradient:#ff9ad5:#9ad0ff><bold>Kosmischer Schlüssel</bold></gradient>"
   lore:
     - "<gray>Right-click a Cosmic Crate with it."
+  lore_de:
+    - "<gray>Rechtsklick damit auf eine Kosmische Kiste."
   glint: true
 hologram:
   lines:
     - "{crate}"
     - "<gray>Right-click: <white>open</white>"
     - "<gray>Left-click: <white>prizes</white>"
+  lines_de:
+    - "{crate}"
+    - "<gray>Rechtsklick: <white>öffnen</white>"
+    - "<gray>Linksklick: <white>Gewinne</white>"
 prizes:
   chorus:
     weight: 28

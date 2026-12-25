@@ -28,6 +28,7 @@ with examples.
 | `src/lib.rs` | Start and registration, nothing else |
 | `src/config.rs` | Typed settings with defaults and `config-version` |
 | `src/lang.rs` | Messages of `lang/` |
+| `src/catalog.rs` | Everything read from the files, once per language |
 | `src/logic/` | Rules without SDK calls, unit-tested; knows none of the other parts |
 | `src/commands/`, `src/events/`, `src/menus/` | Commands, what the player does, screens |
 | `src/game/` | Keys, openings, prizes and holograms in the running game |
@@ -73,7 +74,9 @@ A new feature gets a file of its own.
 - **Console commands get the UUID**, never a player name or text a player typed.
 - **No panics on input.** Check lengths and ranges of everything from players, commands, configs
   and files.
-- **Texts.** Messages come from `lang/`, crate texts from the crate files.
+- **Texts.** Messages come from `lang/`, crate texts from the crate files. Whatever a player reads
+  comes from that player's edition of the catalog; stored data, key items and payouts use the
+  default one.
 - **Compatibility.** SemVer for the plugin, a changelog entry per release; keep the SDK pinned to
   the oldest supported Soulshale release. Keep the format of crate files, saved data, the
   commands, permissions and config keys.

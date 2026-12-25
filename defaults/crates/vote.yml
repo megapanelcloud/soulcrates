@@ -1,20 +1,30 @@
 name: "<#ffd166><bold>Vote Crate</bold></#ffd166>"
+name_de: "<#ffd166><bold>Vote-Kiste</bold></#ffd166>"
 animation: csgo
 icon: emerald
 slot: 11
 description:
   - "<gray>A thank-you for voting for the server."
+description_de:
+  - "<gray>Ein Dankeschön fürs Voten."
 key:
   material: tripwire_hook
   name: "<#ffd166><bold>Vote Key</bold></#ffd166>"
+  name_de: "<#ffd166><bold>Vote-Schlüssel</bold></#ffd166>"
   lore:
     - "<gray>Right-click a Vote Crate with it."
+  lore_de:
+    - "<gray>Rechtsklick damit auf eine Vote-Kiste."
   glint: true
 hologram:
   lines:
     - "{crate}"
     - "<gray>Right-click: <white>open</white>"
     - "<gray>Left-click: <white>prizes</white>"
+  lines_de:
+    - "{crate}"
+    - "<gray>Rechtsklick: <white>öffnen</white>"
+    - "<gray>Linksklick: <white>Gewinne</white>"
 prizes:
   cookies:
     weight: 24
@@ -26,6 +36,7 @@ prizes:
       - {material: arrow, amount: 48}
   experience:
     name: "<#c3cad5>200 Experience"
+    name_de: "<#c3cad5>200 Erfahrung"
     icon: experience_bottle
     weight: 18
     commands:
@@ -53,6 +64,7 @@ prizes:
       - {material: diamond, amount: 5}
   mending:
     name: "<#c084fc>Mending Book"
+    name_de: "<#c084fc>Reparaturbuch"
     weight: 2.5
     rarity: epic
     items:

@@ -4,13 +4,15 @@ use std::sync::Arc;
 
 use soulshale_plugin::abi::players::sound_source;
 use soulshale_plugin::prelude::*;
-use soulshale_plugin::{ItemStack, Player, Uuid};
+use soulshale_plugin::{ItemStack, Player, Text, Uuid};
 
-use crate::game::{console, wallet};
+use crate::catalog::{Catalog, Edition};
+use crate::game::{console, open, wallet};
 use crate::logic::pending::{Pending, Won};
 use crate::logic::rarity;
-use crate::logic::text::escape;
-use crate::state::{Catalog, Core};
+use crate::logic::text::{escape, strip};
+use crate::placeholders::shown;
+use crate::state::Core;
 
 /// What became of the owed prizes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,8 +82,9 @@ pub fn deliver(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool
         return Ok(Outcome::Done);
     };
     let catalog = core.catalog();
+    let lang = &core.edition(&catalog, player).lang;
     let waiting = |left: usize| {
-        let text = catalog.lang.message(player, "prize-left", &[("stacks", &left.to_string())]);
+        let text = lang.message(player, "prize-left", &[("stacks", &left.to_string())]);
         if tell_waiting { Player::new(player).send(text) } else { Ok(()) }
     };
     if owed.stacks() > 0 && wallet::free_slots(ctx, player)? == 0 {
@@ -98,22 +101,33 @@ pub fn deliver(core: &Arc<Core>, ctx: &Ctx<'_>, player: Uuid, tell_waiting: bool
         console::send(core, ctx, player, vec![Won { prize, commands, ..Won::default() }])?;
     }
     if first {
-        celebrate(ctx, &catalog, player, &pending)?;
+        celebrate(core, ctx, &catalog, player, &pending)?;
     }
     if owed.stacks() > 0 {
         waiting(owed.stacks())?;
         return Ok(Outcome::Waiting);
     }
     if !first {
-        Player::new(player).send(catalog.lang.message(player, "claimed", &[]))?;
+        Player::new(player).send(lang.message(player, "claimed", &[]))?;
     }
     Ok(Outcome::Done)
 }
 
-fn rarity_tag(catalog: &Catalog, won: &Won) -> String {
-    rarity::find(&catalog.settings.rarities, &won.rarity)
+fn rarity_tag(edition: &Edition, won: &Won) -> String {
+    rarity::find(&edition.rarities, &won.rarity)
         .map(|r| format!("<{0}>{1}</{0}>", r.color, r.name))
         .unwrap_or_default()
+}
+
+/// A won prize's name as the reader has it; as stored if the files no longer have it.
+#[must_use]
+pub fn prize_name(edition: &Edition, crate_id: &str, won: &Won) -> String {
+    let prize = edition.find(crate_id).and_then(|def| def.prize(&won.prize));
+    prize.map_or_else(|| won.name.clone(), |prize| open::display_name(edition, prize))
+}
+
+fn crate_name<'a>(edition: &'a Edition, pending: &'a Pending) -> &'a str {
+    edition.find(&pending.crate_id).map_or(&pending.crate_name, |def| &def.name)
 }
 
 /// The best of the won prizes, by rarity.
@@ -121,15 +135,17 @@ fn best<'a>(catalog: &Catalog, pending: &'a Pending) -> Option<&'a Won> {
     pending.won.iter().max_by_key(|w| rarity::rank(&catalog.settings.rarities, &w.rarity))
 }
 
-fn celebrate(ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, pending: &Pending) -> Result<()> {
+fn celebrate(core: &Core, ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, pending: &Pending) -> Result<()> {
     let Some(best) = best(catalog, pending) else {
         return Ok(());
     };
-    let lang = &catalog.lang;
-    let crate_name = pending.crate_name.as_str();
+    let edition = core.edition(catalog, player);
+    let lang = &edition.lang;
+    let crate_name = crate_name(edition, pending);
+    let name = |won: &Won| prize_name(edition, &pending.crate_id, won);
     let subject = Player::new(player);
-    let title = lang.text(player, "win-title", &[("prize", &best.name)]);
-    let subtitle = lang.text(player, "win-subtitle", &[("rarity", &rarity_tag(catalog, best))]);
+    let title = lang.text(player, "win-title", &[("prize", &name(best))]);
+    let subtitle = lang.text(player, "win-subtitle", &[("rarity", &rarity_tag(edition, best))]);
     subject.title(&title, &subtitle, 5, 40, 10)?;
     if let Some(r) = rarity::find(&catalog.settings.rarities, &best.rarity) {
         sound(ctx, catalog, player, &r.sound, 1.0);
@@ -138,17 +154,17 @@ fn celebrate(ctx: &Ctx<'_>, catalog: &Catalog, player: Uuid, pending: &Pending) 
         particles(ctx, catalog, player, best)?;
     }
     if let [only] = pending.won.as_slice() {
-        subject.send(lang.message(player, "won", &[("prize", &only.name), ("crate", crate_name)]))?;
+        subject.send(lang.message(player, "won", &[("prize", &name(only)), ("crate", crate_name)]))?;
     } else {
         let count = pending.won.len().to_string();
         subject.send(lang.message(player, "won-many", &[("count", &count), ("crate", crate_name)]))?;
         for (won, times) in grouped(&pending.won) {
             let times = times.to_string();
-            subject.send(lang.text(player, "won-line", &[("prize", &won.name), ("count", &times)]))?;
+            subject.send(lang.text(player, "won-line", &[("prize", &name(won)), ("count", &times)]))?;
         }
     }
     if catalog.settings.announce {
-        announce(catalog, player, pending)?;
+        announce(core, catalog, player, pending)?;
     }
     Ok(())
 }
@@ -165,16 +181,33 @@ fn grouped(won: &[Won]) -> Vec<(&Won, usize)> {
     out
 }
 
-fn announce(catalog: &Catalog, player: Uuid, pending: &Pending) -> Result<()> {
-    let name = escape(&Player::new(player).name()?);
+/// Tells everybody about the wins worth it, each in their own language.
+fn announce(core: &Core, catalog: &Catalog, winner: Uuid, pending: &Pending) -> Result<()> {
+    let player = escape(&Player::new(winner).name()?);
+    let readers = Player::online()?;
     for (won, _) in grouped(&pending.won).into_iter().filter(|(w, _)| w.announce) {
-        let values = [
-            ("player", name.as_str()),
-            ("prize", won.name.as_str()),
-            ("crate", pending.crate_name.as_str()),
-            ("rarity", &rarity_tag(catalog, won)),
-        ];
-        soulshale_plugin::server::broadcast(catalog.lang.message(player, "announce", &values))?;
+        let text = |edition: &Edition| {
+            let values = [
+                ("player", player.as_str()),
+                ("prize", &prize_name(edition, &pending.crate_id, won)),
+                ("crate", crate_name(edition, pending)),
+                ("rarity", &rarity_tag(edition, won)),
+            ];
+            let prefix = edition.lang.raw("prefix", &[]);
+            shown(Some(winner), format!("{prefix}{}", edition.lang.raw("announce", &values)))
+        };
+        // Built once per language, not once per reader.
+        let texts: Vec<Text> =
+            (0..catalog.editions()).map(|i| Text::mini(&text(catalog.edition(i)))).collect();
+        for reader in &readers {
+            if let Some(text) = texts.get(core.language(catalog, reader.uuid())) {
+                // Somebody who just left misses it.
+                if let Err(e) = reader.send(text.clone()) {
+                    soulshale_plugin::debug!("could not announce a win: {e}");
+                }
+            }
+        }
+        soulshale_plugin::info!("{}", strip(&text(catalog.default_edition())));
     }
     Ok(())
 }

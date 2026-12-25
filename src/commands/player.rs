@@ -7,10 +7,11 @@ use soulshale_plugin::{Invocation, Player, Uuid, scheduler};
 
 use super::{Node, Replier, crate_arg, literal, name_arg};
 use crate::SoulCrates;
+use crate::catalog::{Catalog, Edition};
 use crate::game::open::{self, Via};
 use crate::game::{deliver, wallet};
 use crate::menus;
-use crate::state::{Catalog, Core};
+use crate::state::Core;
 
 /// Runs in the next step of the player's owner: a menu cannot open inside its command.
 fn later(
@@ -64,6 +65,7 @@ const HELP: [(&str, &str, &str); 13] = [
 fn help(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
     let sender = Replier::of(inv);
     let catalog = this.core.catalog();
+    let lang = &sender.edition(&this.core, &catalog).lang;
     sender.say(&this.core, "help-header", &[])?;
     for (usage, node, key) in HELP {
         if let Some(player) = sender.0
@@ -72,10 +74,10 @@ fn help(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {
             continue;
         }
         let suggest = usage.split(['<', '[']).next().unwrap_or(usage);
-        let text = catalog.lang.raw(key, &[]);
+        let text = lang.raw(key, &[]);
         let shown = crate::logic::text::escape(usage);
         let values = [("suggest", suggest), ("usage", shown.as_str()), ("text", text.as_str())];
-        sender.line(&catalog.lang.raw("help-line", &values))?;
+        sender.line(&lang.raw("help-line", &values))?;
     }
     Ok(1)
 }
@@ -121,11 +123,15 @@ fn open_command(this: &SoulCrates, _: &Ctx<'_>, inv: &Invocation<'_>) -> Result<
 }
 
 /// One line per crate the player has to do with. `items` is `None` for an offline player.
-pub fn key_lines(catalog: &Catalog, numbers: &[(usize, i64, Option<u32>, i64)]) -> Vec<String> {
+pub fn key_lines(
+    catalog: &Catalog,
+    edition: &Edition,
+    numbers: &[(usize, i64, Option<u32>, i64)],
+) -> Vec<String> {
     let lines = numbers.iter().filter(|(_, v, p, o)| *v > 0 || p.is_some_and(|p| p > 0) || *o > 0);
     let lines: Vec<String> = lines
         .filter_map(|(index, virtual_keys, items, opened)| {
-            let def = catalog.crates.get(*index)?;
+            let def = edition.crate_of(catalog.crates.get(*index)?);
             let (virtual_keys, opened) = (virtual_keys.to_string(), opened.to_string());
             let mut values =
                 vec![("crate", def.name.as_str()), ("virtual", &virtual_keys), ("opened", &opened)];
@@ -137,10 +143,10 @@ pub fn key_lines(catalog: &Catalog, numbers: &[(usize, i64, Option<u32>, i64)]) 
                 }
                 None => "keys-line-offline",
             };
-            Some(catalog.lang.raw(key, &values))
+            Some(edition.lang.raw(key, &values))
         })
         .collect();
-    if lines.is_empty() { vec![catalog.lang.raw("keys-none", &[])] } else { lines }
+    if lines.is_empty() { vec![edition.lang.raw("keys-none", &[])] } else { lines }
 }
 
 /// The key list of an online player, sent to `to`. Runs on the player's owner.
@@ -157,7 +163,8 @@ fn list_online(core: &Core, ctx: &Ctx<'_>, player: Uuid, to: Replier) -> Result<
     }
     let name = Player::new(player).name()?;
     to.say(core, "keys-header", &[("player", &name)])?;
-    key_lines(&catalog, &numbers).iter().try_for_each(|line| to.line(line))
+    let edition = to.edition(core, &catalog);
+    key_lines(&catalog, edition, &numbers).iter().try_for_each(|line| to.line(line))
 }
 
 fn own_keys(this: &SoulCrates, ctx: &Ctx<'_>, inv: &Invocation<'_>) -> Result<i32> {

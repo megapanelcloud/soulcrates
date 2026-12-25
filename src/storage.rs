@@ -9,7 +9,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 
 /// The crates a new installation starts with.
-const CRATES: [(&str, &str); 6] = [
+pub const CRATES: [(&str, &str); 6] = [
     ("starter", include_str!("../defaults/crates/starter.yml")),
     ("vote", include_str!("../defaults/crates/vote.yml")),
     ("treasure", include_str!("../defaults/crates/treasure.yml")),
@@ -17,6 +17,15 @@ const CRATES: [(&str, &str); 6] = [
     ("cosmic", include_str!("../defaults/crates/cosmic.yml")),
     ("quick", include_str!("../defaults/crates/quick.yml")),
 ];
+
+/// The settings a new installation starts with.
+pub const CONFIG: &str = include_str!("../defaults/config.yml");
+
+/// The shipped file of a crate, if the plugin ships one with this id.
+#[must_use]
+pub fn shipped_crate(id: &str) -> Option<&'static str> {
+    CRATES.iter().find(|(shipped, _)| *shipped == id).map(|(_, text)| *text)
+}
 
 /// The biggest file that is read.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -86,8 +95,7 @@ impl Storage {
     /// Writes what a new installation lacks. Example crates are only written when there is no
     /// `crates` folder, so deleted ones do not come back.
     pub fn write_defaults(&self) -> Result<(), String> {
-        let mut files: Vec<(PathBuf, &str)> =
-            vec![(self.dir.join("config.yml"), include_str!("../defaults/config.yml"))];
+        let mut files: Vec<(PathBuf, &str)> = vec![(self.dir.join("config.yml"), CONFIG)];
         for (language, text) in crate::lang::BUILT_IN {
             files.push((self.dir.join("lang").join(format!("{language}.yml")), text));
         }
@@ -111,6 +119,19 @@ impl Storage {
     /// The admin's file of a language.
     pub fn language(&self, language: &str) -> Result<Option<String>, String> {
         read(&self.dir.join("lang").join(format!("{language}.yml")))
+    }
+
+    /// The languages with a file in `lang/`.
+    #[must_use]
+    pub fn languages(&self) -> Vec<String> {
+        let entries = fs::read_dir(self.dir.join("lang")).into_iter().flatten();
+        let paths = entries.filter_map(|e| Some(e.ok()?.path()));
+        let mut found: Vec<String> = paths
+            .filter(|p| p.extension().is_some_and(|e| e == "yml"))
+            .filter_map(|p| Some(p.file_stem()?.to_str()?.to_ascii_lowercase()))
+            .collect();
+        found.sort();
+        found
     }
 
     /// Every `crates/<id>.yml` as id and content, sorted by id.
